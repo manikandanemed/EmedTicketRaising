@@ -42,6 +42,14 @@ export interface LeadSummary {
   channel: string; campaign: string; interest: string; score: number; temperature: Temperature; stage: Stage;
   closeReason: string | null; consent: boolean; ownerUserId: string | null; ownerName: string | null; isMine: boolean;
   createdAt: string; pickedUpAt: string | null; lastContactAt: string | null; emailsSent: number;
+  /** Set only for archived leads. */
+  archivedAt?: string | null; archivedByName?: string | null;
+  /** Do Not Disturb state. */
+  isDoNotDisturb?: boolean; dndAt?: string | null; dndReason?: string | null; dndByName?: string | null;
+}
+export interface NewLead {
+  organization: string; contactName: string; title?: string; orgPhone?: string; contactNumber?: string;
+  linkedInUrl?: string; email?: string; orgEmail?: string;
 }
 export interface LeadImportResult {
   importId?: string; fileName: string; totalRows: number; imported: number; skipped: number; duplicates: number; emptyRows: number; issues: string[];
@@ -50,26 +58,32 @@ export interface LeadImportResult {
 export interface LeadImport {
   id: string; fileName: string; sizeBytes: number; uploadedByName: string; uploadedAt: string;
   totalRows: number; imported: number; skipped: number; duplicates: number;
-  remaining: number; undoable: number;
-  undone: boolean; undoneAt: string | null; undoneByName: string | null; canUndo: boolean;
+  remaining: number; archivable: number;
+  /** False for older uploads whose original file was not kept. */
+  hasFile: boolean;
+  archived: boolean; archivedAt: string | null; archivedByName: string | null; canArchive: boolean;
 }
-export interface ImportUndoResult { importId: string; fileName: string; removed: number; kept: number }
+export interface ImportArchiveResult { importId: string; fileName: string; archived: boolean; kept: number; restored?: number }
 /** One column of the imported Excel row, with its original header. */
 export interface ImportedField { name: string; value: string }
 export interface LeadDetail extends LeadSummary {
   /** Every Excel column in sheet order; empty/absent for leads not imported from Excel. */
   importedFields?: ImportedField[];
   history: HistoryEntry[];
+  /** Present when fetched with historyLimit: all entries on the server, and whether more than `history` holds. */
+  historyTotal?: number;
+  hasMoreHistory?: boolean;
 }
+export interface HistoryPage { total: number; skip: number; hasMore: boolean; items: HistoryEntry[] }
 export interface Dashboard {
-  leadsTracked: number; emailsSent: number; waitingInQueue: number; onMyBench: number; replyRate: number;
+  leadsTracked: number; emailsSent: number; waitingInQueue: number; onMyBench: number; archived: number; doNotDisturb?: number; replyRate: number;
   byStage: { stage: string; count: number }[];
   byChannel: { channel: string; count: number }[];
   byTemperature: { temperature: string; count: number }[];
   byCampaign: { campaign: string; leads: number; emails: number }[];
   recentActivity: { text: string; at: string }[];
 }
-export interface QueueQuery { search?: string; channel?: string; campaign?: string; temperature?: string; stage?: string; sort?: string; dir?: 'asc' | 'desc' }
+export interface QueueQuery { search?: string; channel?: string; campaign?: string; temperature?: string; stage?: string; month?: string; sort?: string; dir?: 'asc' | 'desc' }
 export interface FileMeta { fileName: string; signedBy: string | null; signedAt: string | null }
 
 // ---------- transport ----------
@@ -128,15 +142,34 @@ export const mk = {
   queue: (q: QueueQuery) => call<LeadSummary[]>(`/leads/queue${queueQueryString(q)}`),
   importLeads: (file: File) => { const f = new FormData(); f.append('file', file, file.name); return call<LeadImportResult>('/leads/import', { method: 'POST', body: f }); },
   /** Permanently deletes a lead that is still waiting in the queue. Resolves with the server's message. */
-  removeLead: async (id: string) => (await callFull<LeadSummary>(`/leads/${id}`, { method: 'DELETE' })).message,
-  imports: () => call<LeadImport[]>('/leads/imports'),
-  /** Undoes an upload; resolves with the server's message and the counts. */
-  undoImport: async (id: string) => { const r = await callFull<ImportUndoResult>(`/leads/imports/${id}/undo`, { method: 'POST' }); return { message: r.message, ...r.data }; },
+  /** Archives a queued lead (nothing is deleted). Resolves with the server's message. */
+  archiveLead: async (id: string) => (await callFull<LeadSummary>(`/leads/${id}/archive`, { method: 'POST' })).message,
+  /** Adds one lead by hand. Resolves with the new lead and the server's message. */
+  addLead: async (lead: NewLead) => { const r = await callFull<LeadSummary>('/leads', { method: 'POST', ...body(lead) }); return { lead: r.data, message: r.message }; },
+  moveToDnd: async (id: string, reason?: string) => (await callFull<LeadSummary>(`/leads/${id}/dnd`, { method: 'POST', ...body({ reason: reason || undefined }) })).message,
+  removeFromDnd: async (id: string) => (await callFull<LeadSummary>(`/leads/${id}/dnd`, { method: 'DELETE' })).message,
+  dnd: (search?: string) => call<LeadSummary[]>(`/leads/dnd${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+  restoreLead: async (id: string) => (await callFull<LeadSummary>(`/leads/${id}/restore`, { method: 'POST' })).message,
+  archived: (search?: string) => call<LeadSummary[]>(`/leads/archived${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+  imports: (archived = false) => call<LeadImport[]>(`/leads/imports?archived=${archived}`),
+  /** Archives an uploaded file and its unworked leads (nothing is deleted); resolves with the server's message and counts. */
+  archiveImport: async (id: string) => { const r = await callFull<ImportArchiveResult>(`/leads/imports/${id}/archive`, { method: 'POST' }); return { message: r.message, ...r.data }; },
+  restoreImport: async (id: string) => { const r = await callFull<ImportArchiveResult>(`/leads/imports/${id}/restore`, { method: 'POST' }); return { message: r.message, ...r.data }; },
+  /** The original uploaded Excel file (raw binary, not the envelope). Errors surface as ApiError with the server's message. */
+  importFile: async (id: string): Promise<Blob> => (await send(`/leads/imports/${id}/file`)).blob(),
   bench: (status: 'open' | 'closed' | 'all') => call<LeadSummary[]>(`/leads/bench?status=${status}`),
-  lead: (id: string) => call<LeadDetail>(`/leads/${id}`),
+  lead: (id: string, historyLimit?: number) => call<LeadDetail>(`/leads/${id}${historyLimit ? `?historyLimit=${historyLimit}` : ''}`),
+  /** A page of a lead's history, newest first. `kinds` is a comma separated list of history kinds. */
+  history: (id: string, o: { skip: number; take: number; kinds?: string }) => {
+    const p = new URLSearchParams({ skip: String(o.skip), take: String(o.take) });
+    if (o.kinds) p.set('kinds', o.kinds);
+    return call<HistoryPage>(`/leads/${id}/history?${p}`);
+  },
   pickUp: (id: string) => call<LeadDetail>(`/leads/${id}/pick-up`, { method: 'POST' }),
   returnLead: (id: string) => call<LeadSummary>(`/leads/${id}/return`, { method: 'POST' }),
   setStage: (id: string, stage: string) => call<LeadDetail>(`/leads/${id}/stage`, { method: 'PUT', ...body({ stage }) }),
+  /** Changes a queued lead's created date. `date` is yyyy-MM-dd. */
+  setLeadDate: (id: string, date: string) => call<LeadSummary>(`/leads/${id}/date`, { method: 'PUT', ...body({ date }) }),
   setScore: (id: string, score: number) => call<LeadDetail>(`/leads/${id}/score`, { method: 'PUT', ...body({ score }) }),
   close: (id: string, reason: string) => call<LeadDetail>(`/leads/${id}/close`, { method: 'POST', ...body({ reason }) }),
   addHistory: (id: string, form: FormData) => call<LeadDetail>(`/leads/${id}/history`, { method: 'POST', body: form }),

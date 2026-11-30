@@ -12,6 +12,7 @@ import {
   ClientModuleDto,
   API_BASE_URL
 } from '../services/api';
+import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
 import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
@@ -191,7 +192,7 @@ export default function Projects() {
   const [parentWorkItemsForCreation, setParentWorkItemsForCreation] = useState<WorkItemDto[]>([]);
   
   const [functionalWorkType, setFunctionalWorkType] = useState('Functional Requirements');
-  const [functionalStatus, setFunctionalStatus] = useState('pending');
+  const [functionalStatus, setFunctionalStatus] = useState('assigned');
   const [newWorkTitle, setNewWorkTitle] = useState('');
   const [newWorkDesc, setNewWorkDesc] = useState('');
   const [newWorkPriority, setNewWorkPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
@@ -1228,7 +1229,7 @@ export default function Projects() {
     setEditTaskDesc(item.description || '');
     setEditTaskPriority((item.priority as any) || 'medium');
     setEditTaskAssignedId(item.assignedToUserId || '');
-    setEditTaskStatus(item.status || '');
+    setEditTaskStatus(normalizeWorkItemStatus(item.status));
     setEditTaskDueDate(item.dueDate ? item.dueDate.substring(0, 10) : '');
     setEditTaskLabels(item.labels || '');
     setEditTaskTeam(item.team || '');
@@ -2144,7 +2145,7 @@ export default function Projects() {
                         <td>
                           <select
                             className="form-select"
-                            value={item.status}
+                            value={normalizeWorkItemStatus(item.status)}
                             onChange={(e) => handleInlineStatusChange(item.id, e.target.value)}
                             style={{ padding: '3px 8px', fontSize: '0.82rem', height: 'auto', width: 'auto' }}
                           >
@@ -2158,6 +2159,7 @@ export default function Projects() {
                             <option value="reopen">RE-OPEN</option>
                             <option value="testing_completed">TESTING COMPLETED</option>
                             <option value="released">RELEASED</option>
+                            <option value="future_release">MOVED TO FUTURE RELEASE</option>
                           </select>
                         </td>
                         <td>
@@ -2586,7 +2588,7 @@ export default function Projects() {
                       const val = e.target.value;
                       setFunctionalWorkType(val);
                       if (val === 'Bug') setFunctionalStatus('new');
-                      else setFunctionalStatus('pending');
+                      else setFunctionalStatus('assigned');
                     }}
                   >
                     {isPM && <option value="Epic">⚡ Epic</option>}
@@ -2624,6 +2626,7 @@ export default function Projects() {
                         <option value="reopen">RE-OPEN</option>
                         <option value="testing_completed">TESTING COMPLETED</option>
                         <option value="released">RELEASED</option>
+                        <option value="future_release">MOVED TO FUTURE RELEASE</option>
                       </>
                     )}
                   </select>
@@ -3391,7 +3394,6 @@ export default function Projects() {
                     value={editTaskStatus}
                     onChange={(e) => setEditTaskStatus(e.target.value)}
                   >
-                    <option value="pending">TO DO</option>
                     <option value="assigned">ASSIGNED</option>
                     <option value="reopened">REOPEN</option>
                     <option value="in_progress">IN PROGRESS</option>

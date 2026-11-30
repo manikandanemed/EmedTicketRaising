@@ -21,6 +21,9 @@ export const workspaceNavItems = [
 /** People button, People panel and the notification bell (rendered inside the top navbar). */
 export const WorkspaceNavbarItems = lazy(() => import('./NavbarItems'));
 
+/** The signed-in user's own profile dialog, opened from the header avatar. */
+export const OwnProfile = lazy(() => import('./OwnProfile'));
+
 /** Every /workspace/* screen. */
 export const WorkspaceApp = lazy(() => import('./WorkspaceApp'));
 

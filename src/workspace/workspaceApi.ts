@@ -139,7 +139,7 @@ export interface ImportBatch {
 export interface Person {
   id: number;
   name: string;
-  role: 'Employee' | 'ProductManager' | 'Both';
+  role: 'Employee' | 'ProductManager' | 'Marketing' | 'Both';
   profilePicture?: string | null;
 }
 
@@ -152,6 +152,14 @@ export interface PeopleList {
 export interface PersonProfile extends Person {
   email: string;
   joinedAt: string;
+  projects?: ({ id?: number; name: string } | string)[];
+}
+
+export interface PersonNote {
+  id: number;
+  noteText: string;
+  createdAt: string;
+  createdByName: string;
 }
 
 export interface WsNotification {
@@ -366,6 +374,9 @@ export const wsApi = {
   // people and notifications
   listPeople: (p: { role?: string; search?: string } = {}) => data(request<PeopleList>(`${base}/people${query(p)}`)),
   getPerson: (id: number) => data(request<PersonProfile>(`${base}/people/${id}`)),
+  listNotes: (id: number) => data(request<PersonNote[]>(`/api/employees/${id}/notes`)),
+  addNote: (id: number, noteText: string) =>
+    data(request<PersonNote>(`/api/employees/${id}/notes`, { method: 'POST', body: JSON.stringify({ noteText }) })),
   notifications: () => data(request<NotificationList>(`${base}/notifications`)),
   readAllNotifications: () => data(request<number>(`${base}/notifications/read-all`, { method: 'POST' })),
 

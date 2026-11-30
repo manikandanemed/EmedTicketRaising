@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, ExternalLink, Search, Users, X } from 'lucide-react';
+import { Bell, ChevronDown, Search, Users, X } from 'lucide-react';
 import { useDebounce } from '../hooks/useDebounce';
-import { Campaign, NotificationList, PeopleList, PersonProfile, wsApi, describeError } from './workspaceApi';
+import { NotificationList, PeopleList, wsApi, describeError } from './workspaceApi';
 import { confirmLeave } from './leaveGuard';
+import { MailCountsLine, NO_MAILS, PersonProfileDialog, countsByPerson } from './ProfileDialog';
 import { useMe } from './session';
-import { Avatar, EmptyState, ErrorState, Loading, Modal, Tag, formatDateTime, roleLabel, timeAgo, useLoad } from './ui';
+import { Avatar, EmptyState, ErrorState, Loading, roleLabel, timeAgo, useLoad } from './ui';
 
 const ROLE_TABS: { key: string; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -14,29 +15,7 @@ const ROLE_TABS: { key: string; label: string }[] = [
   { key: 'Marketing', label: 'Marketing Team' },
 ];
 
-interface MailCounts { drafts: number; waiting: number; sent: number }
-
-function countsByPerson(items: Campaign[]): Map<number, MailCounts> {
-  const map = new Map<number, MailCounts>();
-  for (const c of items) {
-    const row = map.get(c.createdByUserId) ?? { drafts: 0, waiting: 0, sent: 0 };
-    if (c.status === 'draft') row.drafts++;
-    else if (c.status === 'pending') row.waiting++;
-    else if (c.status === 'sent') row.sent++;
-    map.set(c.createdByUserId, row);
-  }
-  return map;
-}
-
-const NONE: MailCounts = { drafts: 0, waiting: 0, sent: 0 };
-
-const MailCountsLine: React.FC<{ counts: MailCounts }> = ({ counts }) => (
-  <div className="ws-person-counts" aria-label="Campaign mails">
-    <span title="Drafts"><b>{counts.drafts}</b> drafts</span>
-    <span title="Waiting for approval"><b>{counts.waiting}</b> waiting</span>
-    <span title="Sent"><b>{counts.sent}</b> sent</span>
-  </div>
-);
+const NONE = NO_MAILS;
 
 // ---------- People panel ----------
 
@@ -133,7 +112,7 @@ const PeoplePanel: React.FC = () => {
                   <div className="ws-people-grid">
                     {people.data!.items.map(p => (
                       <button key={p.id} className="ws-person-card" onClick={() => setProfileId(p.id)}>
-                        <Avatar name={p.name} size={40} />
+                        <Avatar name={p.name} size={40} picture={p.profilePicture} />
                         <div className="ws-person-info">
                           <strong>{p.name}</strong>
                           <span className="ws-muted">{roleLabel(p.role)}</span>
@@ -152,49 +131,6 @@ const PeoplePanel: React.FC = () => {
         <PersonProfileDialog id={profileId} mails={mails.data?.items ?? []} onClose={() => setProfileId(null)} />
       )}
     </>
-  );
-};
-
-const PersonProfileDialog: React.FC<{ id: number; mails: Campaign[]; onClose: () => void }> = ({ id, mails, onClose }) => {
-  const navigate = useNavigate();
-  const { data, error, loading, reload } = useLoad<PersonProfile>(() => wsApi.getPerson(id), [id]);
-  const theirs = mails.filter(m => m.createdByUserId === id);
-  const counts = countsByPerson(theirs).get(id) ?? NONE;
-
-  return (
-    <Modal title="Profile" onClose={onClose}>
-      {loading ? <Loading compact /> : error || !data ? <ErrorState compact error={error} onRetry={reload} /> : (
-        <div className="ws-profile">
-          <div className="ws-profile-head">
-            <Avatar name={data.name} size={56} />
-            <div>
-              <h4>{data.name}</h4>
-              <Tag tone="info">{roleLabel(data.role)}</Tag>
-            </div>
-          </div>
-          <dl className="ws-dl">
-            <dt>Email</dt><dd><a href={`mailto:${data.email}`}>{data.email}</a></dd>
-            <dt>Joined</dt><dd>{formatDateTime(data.joinedAt)}</dd>
-            <dt>Campaign mails</dt><dd><MailCountsLine counts={counts} /></dd>
-          </dl>
-          {theirs.length > 0 && (
-            <>
-              <h5 className="ws-subhead">Recent mails</h5>
-              <ul className="ws-mini-list">
-                {theirs.slice(0, 5).map(m => (
-                  <li key={m.id}>
-                    <button className="ws-link" onClick={() => { if (!confirmLeave()) return; onClose(); navigate(`/workspace/campaigns/${m.id}`); }}>
-                      {m.title} <ExternalLink size={12} />
-                    </button>
-                    <Tag>{m.status === 'pending' ? 'waiting' : m.status}</Tag>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-    </Modal>
   );
 };
 

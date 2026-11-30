@@ -157,6 +157,16 @@
 .mk .mk-timeline li.is-mail .k { color: var(--mk-blue); }
 .mk .mk-timeline li.is-reply::before { border-color: var(--mk-amber); background: var(--mk-amber-soft); }
 .mk .mk-timeline li.is-reply .k { color: var(--mk-amber); }
+.mk .mk-timeline li.is-whatsapp::before { border-color: var(--mk-teal); background: var(--mk-teal-soft); }
+.mk .mk-timeline li.is-linkedin::before { border-color: var(--mk-violet); background: var(--mk-violet-soft); }
+.mk .mk-timeline li.is-linkedin .k { color: var(--mk-violet); }
+.mk .mk-timeline li.is-dnd::before { border-color: var(--mk-red); background: var(--mk-red-soft); }
+.mk .mk-timeline li.is-dnd .k { color: var(--mk-red); }
+.mk .mk-dnd-badge { background: var(--mk-red-soft); color: var(--mk-red); margin-left: 6px; font-size: 11px; vertical-align: middle; }
+.mk .mk-dnd-note { border: 1px solid var(--mk-red); background: var(--mk-red-soft); color: var(--mk-ink); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; display: grid; gap: 2px; }
+.mk .mk-dnd-note strong { color: var(--mk-red); }
+.mk .mk-timeline li.is-other::before { border-color: var(--mk-muted); background: var(--mk-surface-2); }
+.mk .mk-timeline li.is-other .k { color: var(--mk-muted); }
 .mk .mk-timeline details summary { cursor: pointer; color: var(--mk-teal); font-size: 13px; font-weight: 600; margin-top: 4px; }
 .mk .mk-mailbody { white-space: pre-line; background: var(--mk-surface-2); border: 1px solid var(--mk-line); border-radius: 8px; padding: 10px 12px; margin-top: 6px; font-size: 13.5px; overflow-wrap: anywhere; }
 .mk .mk-ulink { color: var(--mk-teal); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
@@ -223,6 +233,9 @@
 .mk .mk-imported .wide { grid-column: 1 / -1; }
 
 /* Remove / undo / upload history */
+.mk .mk-btn.outline { color: var(--mk-teal); border-color: var(--mk-teal); background: transparent; }
+.mk .mk-btn.outline:hover:not(:disabled) { background: var(--mk-teal-soft); }
+.mk .mk-btn:disabled { cursor: not-allowed; opacity: .6; }
 .mk .mk-btn.danger { color: var(--mk-red); border-color: var(--mk-red); background: transparent; }
 .mk .mk-btn.danger:hover { background: var(--mk-red-soft); }
 .mk .mk-btn.danger.solid { background: var(--mk-red); border-color: var(--mk-red); color: #fff; }

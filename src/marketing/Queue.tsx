@@ -1,13 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload } from 'lucide-react';
+import { Upload, UserPlus } from 'lucide-react';
 import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
 import { ApiError, LeadDetail, LeadImport, LeadImportResult, LeadSummary, mk } from './marketingApi';
 import { useLookups } from './lookupsContext';
 import { refreshCounts } from './counts';
 import { ago, showError, useLoad } from './helpers';
-import { ConfirmDlg, Dlg, ErrorBox, HistoryItem, ImportedData, Loading, ScoreBar, Spinner, StagePill } from './ui';
+import { ConfirmDlg, DndBadge, DndDlg, DndIcon, DndNotice, Dlg, ErrorBox, HistoryItem, ImportedData, Loading, ScoreBar, Spinner, StagePill } from './ui';
+import { AddLeadDlg } from './AddLeadDlg';
 import { ImportHistory } from './ImportHistory';
 
 type SortKey = 'name' | 'score' | 'emails' | 'created' | 'lastContact';
@@ -15,6 +16,22 @@ const SORTABLE: { key?: SortKey; label: string }[] = [
   { key: 'name', label: 'Lead' }, { label: 'Campaign' }, { label: 'Channel' }, { key: 'score', label: 'Score' },
   { label: 'Status' }, { key: 'emails', label: 'Emails' }, { key: 'created', label: 'Waiting' },
 ];
+
+/** Current month plus the previous 12, newest first. value = yyyy-MM, label = "November 2026". */
+function monthOptions(): { value: string; label: string }[] {
+  const now = new Date();
+  return Array.from({ length: 13 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return {
+      value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    };
+  });
+}
+
+export const ArchiveIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4" /></svg>
+);
 
 export default function Queue() {
   const lookups = useLookups();
@@ -24,31 +41,36 @@ export default function Queue() {
   const [campaign, setCampaign] = useState('');
   const [temperature, setTemperature] = useState('');
   const [stage, setStage] = useState('');
+  const [month, setMonth] = useState('');
+  const months = useMemo(monthOptions, []);
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'score', dir: 'desc' });
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [importResult, setImportResult] = useState<LeadImportResult | null>(null);
   const [removeTarget, setRemoveTarget] = useState<LeadSummary | null>(null);
+  const [editTarget, setEditTarget] = useState<LeadSummary | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [undoTarget, setUndoTarget] = useState<{ id: string; fileName: string; undoable: number; remaining: number } | null>(null);
-  const [undoingId, setUndoingId] = useState<string | null>(null);
+  const [archiveFile, setArchiveFile] = useState<{ id: string; fileName: string; archivable: number; remaining: number } | null>(null);
+  const [archivingFileId, setArchivingFileId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [dndTarget, setDndTarget] = useState<LeadSummary | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const debounced = useDebounce(search.trim(), 300);
 
   const { data, error, loading, reload, setData } = useLoad<LeadSummary[]>(
-    () => mk.queue({ search: debounced, channel, campaign, temperature, stage, sort: sort.key, dir: sort.dir }),
-    [debounced, channel, campaign, temperature, stage, sort.key, sort.dir],
+    () => mk.queue({ search: debounced, channel, campaign, temperature, stage, month, sort: sort.key, dir: sort.dir }),
+    [debounced, channel, campaign, temperature, stage, month, sort.key, sort.dir],
   );
 
   const history = useLoad<LeadImport[]>(() => mk.imports(), []);
 
-  const remove = async (lead: LeadSummary) => {
+  const archive = async (lead: LeadSummary) => {
     setRemovingId(lead.id);
     try {
-      const msg = await mk.removeLead(lead.id);
+      const msg = await mk.archiveLead(lead.id);
       setData(d => (d ? d.filter(x => x.id !== lead.id) : d));
-      toast.success(msg || 'Removed from the queue.');
+      toast.success(msg || 'Archived.');
       refreshCounts(); history.reload();
     } catch (e) {
       showError(e);
@@ -58,15 +80,31 @@ export default function Queue() {
     } finally { setRemovingId(null); setRemoveTarget(null); }
   };
 
-  const undo = async () => {
-    const t = undoTarget;
-    if (!t) return;
-    setUndoingId(t.id);
+  const moveToDnd = async (lead: LeadSummary, reason: string) => {
+    setRemovingId(lead.id);
     try {
-      const r = await mk.undoImport(t.id);
-      toast.success(r.message || `Removed ${r.removed} lead${r.removed === 1 ? '' : 's'}.`);
+      const msg = await mk.moveToDnd(lead.id, reason);
+      setData(d => (d ? d.filter(x => x.id !== lead.id) : d));
+      toast.success(msg || 'Moved to the Do Not Disturb list.');
+      history.reload();
+    } catch (e) {
+      showError(e);
+      if (e instanceof ApiError && e.status === 404) setData(d => (d ? d.filter(x => x.id !== lead.id) : d));
+      else if (e instanceof ApiError && e.status === 409) reload();
+      history.reload();
+    } finally { setRemovingId(null); setDndTarget(null); refreshCounts(); }
+  };
+
+  const archiveUpload = async () => {
+    const t = archiveFile;
+    if (!t) return;
+    setArchivingFileId(t.id);
+    try {
+      const r = await mk.archiveImport(t.id);
+      history.setData(d => (d ? d.filter(x => x.id !== t.id) : d));
+      toast.success(r.message || 'Archived.');
     } catch (e) { showError(e); }
-    finally { setUndoingId(null); setUndoTarget(null); reload(); history.reload(); refreshCounts(); }
+    finally { setArchivingFileId(null); setArchiveFile(null); reload(); history.reload(); refreshCounts(); }
   };
 
   const toggleSort = (key: SortKey) =>
@@ -90,7 +128,7 @@ export default function Queue() {
 
   const startOnHottest = async () => {
     try {
-      const top = (await mk.queue({ search: debounced, channel, campaign, temperature, stage, sort: 'score', dir: 'desc' }))[0];
+      const top = (await mk.queue({ search: debounced, channel, campaign, temperature, stage, month, sort: 'score', dir: 'desc' }))[0];
       if (!top) { toast.info('No leads match the current filters'); return; }
       await pickUp(top);
     } catch (e) { showError(e); }
@@ -134,11 +172,17 @@ export default function Queue() {
         <select aria-label="Filter by status" value={stage} onChange={e => setStage(e.target.value)}>
           <option value="">All statuses</option>{lookups.stages.filter(s => s !== 'Closed').map(s => <option key={s}>{s}</option>)}
         </select>
+        <select aria-label="Filter by month" value={month} onChange={e => setMonth(e.target.value)}>
+          <option value="">All months</option>{months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+        </select>
         <div className="spacer" />
         <input ref={fileInput} type="file" hidden accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onChange={onFile} aria-label="Excel file to upload" />
         <div style={{ display: 'flex', gap: 10, flexWrap: 'nowrap' }}>
           <button className="mk-btn" onClick={() => fileInput.current?.click()} disabled={uploading} title="Import leads from an Excel file (.xlsx or .xls)">
             <Upload aria-hidden /> {uploading ? 'Uploading...' : 'Upload Excel'}
+          </button>
+          <button className="mk-btn" onClick={() => setAdding(true)} title="Add a single lead by hand">
+            <UserPlus aria-hidden /> Add lead
           </button>
           <button className="mk-btn primary" onClick={startOnHottest} disabled={busy}>Start on hottest lead</button>
         </div>
@@ -173,7 +217,7 @@ export default function Queue() {
                     onClick={() => setPreviewId(l.id)}
                     onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPreviewId(l.id); } }}
                   >
-                    <td><div className="who">{l.name}</div><div className="co">{[l.title, l.company].filter(Boolean).join(', ') || l.email}</div></td>
+                    <td><div className="who">{l.name}{l.isDoNotDisturb && <DndBadge />}</div><div className="co">{[l.title, l.company].filter(Boolean).join(', ') || l.email}</div></td>
                     <td>{l.campaign}</td>
                     <td>{l.channel}</td>
                     <td><ScoreBar score={l.score} temperature={l.temperature} /></td>
@@ -183,8 +227,12 @@ export default function Queue() {
                     <td>
                       <div className="mk-rowactions">
                         <button className="mk-btn sm primary" disabled={busy || removingId === l.id} onClick={e => { e.stopPropagation(); pickUp(l); }}>Start working</button>
-                        <button className="mk-btn sm danger" disabled={busy || removingId === l.id} onClick={e => { e.stopPropagation(); setRemoveTarget(l); }}>
-                          {removingId === l.id && <Spinner />}Remove
+                        <button className="mk-btn sm" disabled={busy || removingId === l.id} onClick={e => { e.stopPropagation(); setEditTarget(l); }}>Edit</button>
+                        <button className="mk-btn sm" title="Move to the Archive. You can restore it later." disabled={busy || removingId === l.id} onClick={e => { e.stopPropagation(); setRemoveTarget(l); }}>
+                          {removingId === l.id ? <Spinner /> : <ArchiveIcon />}Archive
+                        </button>
+                        <button className="mk-btn sm" title="They will not be emailed again." disabled={busy || removingId === l.id} onClick={e => { e.stopPropagation(); setDndTarget(l); }}>
+                          <DndIcon />Do not disturb
                         </button>
                       </div>
                     </td>
@@ -197,32 +245,57 @@ export default function Queue() {
       )}
 
       <ImportHistory
-        items={history.data} loading={history.loading} error={history.error} undoingId={undoingId}
+        items={history.data} loading={history.loading} error={history.error} archivingId={archivingFileId}
         onRetry={history.reload}
-        onUndo={i => setUndoTarget({ id: i.id, fileName: i.fileName, undoable: i.undoable, remaining: i.remaining })}
+        onArchive={i => setArchiveFile({ id: i.id, fileName: i.fileName, archivable: i.archivable, remaining: i.remaining })}
       />
 
-      {removeTarget && (
-        <ConfirmDlg
-          label="Remove lead" danger confirmLabel="Remove" busy={removingId === removeTarget.id}
-          message={`Remove ${removeTarget.name} from the queue? This permanently deletes the lead.`}
-          onConfirm={() => remove(removeTarget)} onCancel={() => setRemoveTarget(null)}
+      {editTarget && (
+        <EditDateDlg
+          lead={editTarget}
+          onClose={() => setEditTarget(null)}
+          onSaved={updated => {
+            setEditTarget(null);
+            toast.success('Date updated.');
+            if (month) reload(); else setData(d => (d ? d.map(x => (x.id === updated.id ? updated : x)) : d));
+          }}
+          onConflict={() => { setEditTarget(null); reload(); refreshCounts(); }}
         />
       )}
-      {undoTarget && (
+      {adding && (
+        <AddLeadDlg
+          onClose={() => setAdding(false)}
+          onSaved={(_lead, message) => {
+            setAdding(false);
+            toast.success(message || 'Lead added to the work queue.');
+            reload(); refreshCounts();
+          }}
+        />
+      )}
+      {dndTarget && (
+        <DndDlg name={dndTarget.name} busy={removingId === dndTarget.id} onConfirm={r => moveToDnd(dndTarget, r)} onCancel={() => setDndTarget(null)} />
+      )}
+      {removeTarget && (
         <ConfirmDlg
-          label="Undo upload" danger confirmLabel="Undo upload" busy={undoingId === undoTarget.id}
-          message={`Undo upload ${undoTarget.fileName}? ${undoTarget.undoable} lead${undoTarget.undoable === 1 ? '' : 's'} that nobody has started working on will be permanently deleted.${
-            undoTarget.remaining - undoTarget.undoable > 0 ? ` ${undoTarget.remaining - undoTarget.undoable} lead${undoTarget.remaining - undoTarget.undoable === 1 ? '' : 's'} already being worked on will be kept.` : ''}`}
-          onConfirm={undo} onCancel={() => setUndoTarget(null)}
+          label="Archive lead" confirmLabel="Archive" busy={removingId === removeTarget.id}
+          message={`Archive ${removeTarget.name}? You can restore it later from the Archive tab.`}
+          onConfirm={() => archive(removeTarget)} onCancel={() => setRemoveTarget(null)}
+        />
+      )}
+      {archiveFile && (
+        <ConfirmDlg
+          label="Archive upload" confirmLabel="Archive" busy={archivingFileId === archiveFile.id}
+          message={`Archive ${archiveFile.fileName}? Its ${archiveFile.archivable} unworked lead${archiveFile.archivable === 1 ? '' : 's'} move to the Archive tab.${
+            archiveFile.remaining - archiveFile.archivable > 0 ? ' Leads already being worked on stay where they are.' : ''} You can restore it later.`}
+          onConfirm={archiveUpload} onCancel={() => setArchiveFile(null)}
         />
       )}
       {importResult && (
         <ImportSummary
           r={importResult} onClose={() => setImportResult(null)}
-          onUndo={() => {
+          onArchive={() => {
             if (!importResult.importId) return;
-            setUndoTarget({ id: importResult.importId, fileName: importResult.fileName, undoable: importResult.imported, remaining: importResult.imported });
+            setArchiveFile({ id: importResult.importId, fileName: importResult.fileName, archivable: importResult.imported, remaining: importResult.imported });
             setImportResult(null);
           }}
         />
@@ -232,7 +305,51 @@ export default function Queue() {
   );
 }
 
-const ImportSummary: React.FC<{ r: LeadImportResult; onClose: () => void; onUndo: () => void }> = ({ r, onClose, onUndo }) => (
+const toLocalYmd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const EditDateDlg: React.FC<{
+  lead: LeadSummary; onClose: () => void; onSaved: (l: LeadSummary) => void; onConflict: () => void;
+}> = ({ lead, onClose, onSaved, onConflict }) => {
+  const original = toLocalYmd(new Date(lead.createdAt));
+  const today = toLocalYmd(new Date());
+  const [date, setDate] = useState(original);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
+
+  const save = async () => {
+    if (saving || !valid || date === original) return;
+    setSaving(true); setErr(null);
+    try {
+      onSaved(await mk.setLeadDate(lead.id, date));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) { toast.error('This lead was just picked up by someone else'); onConflict(); return; }
+      setErr(e instanceof Error ? e.message : 'Could not update the date.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dlg label="Edit lead date" onClose={() => { if (!saving) onClose(); }}>
+      <div className="mk-dlg-body">
+        <h2 style={{ fontSize: 18, margin: 0 }}>{lead.name}</h2>
+        <label style={{ display: 'grid', gap: 6 }}>
+          <span>Date</span>
+          <input type="date" value={date} max={today} autoFocus disabled={saving} onChange={e => setDate(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
+        </label>
+        {err && <p role="alert" style={{ margin: 0, color: 'var(--mk-danger, #b42318)' }}>{err}</p>}
+      </div>
+      <div className="mk-dlg-foot">
+        <button className="mk-btn" onClick={onClose} disabled={saving}>Cancel</button>
+        <button className="mk-btn primary" onClick={save} disabled={saving || !valid || date === original}>{saving && <Spinner />}Save</button>
+      </div>
+    </Dlg>
+  );
+};
+
+const ImportSummary: React.FC<{ r: LeadImportResult; onClose: () => void; onArchive: () => void }> = ({ r, onClose, onArchive }) => (
   <Dlg label="Excel upload result" onClose={onClose}>
     <div className="mk-dlg-body">
       <h2 style={{ fontSize: 20, margin: 0 }}>{r.imported > 0 ? 'Upload complete' : 'Nothing new to import'}</h2>
@@ -252,13 +369,13 @@ const ImportSummary: React.FC<{ r: LeadImportResult; onClose: () => void; onUndo
       )}
     </div>
     <div className="mk-dlg-foot">
-      {r.imported > 0 && r.importId && <button className="mk-btn danger" onClick={onUndo}>Undo</button>}
+      {r.imported > 0 && r.importId && <button className="mk-btn" onClick={onArchive}>Archive</button>}
       <button className="mk-btn primary" autoFocus onClick={onClose}>Done</button>
     </div>
   </Dlg>
 );
 
-const Preview: React.FC<{ id: string; busy: boolean; onClose: () => void; onStart: (l: { id: string; name: string }) => void }> = ({ id, busy, onClose, onStart }) => {
+export const Preview: React.FC<{ id: string; busy: boolean; onClose: () => void; onStart?: (l: { id: string; name: string }) => void }> = ({ id, busy, onClose, onStart }) => {
   const { data: l, error, loading, reload } = useLoad<LeadDetail>(() => mk.lead(id), [id]);
   useEffect(() => { if (error) showError(error); }, [error]);
   return (
@@ -269,7 +386,8 @@ const Preview: React.FC<{ id: string; busy: boolean; onClose: () => void; onStar
             <div><h2 style={{ fontSize: 22, margin: 0 }}>{l.name}</h2><div style={{ color: 'var(--mk-muted)' }}>{[l.title, l.company].filter(Boolean).join(', ') || 'No company'}</div></div>
             <StagePill stage={l.stage} />
           </div>
-          <p className="mk-qhint" style={{ margin: 0 }}>This is a preview. The lead stays in the queue until you select <b>Start working</b>.</p>
+          {l.isDoNotDisturb && <DndNotice lead={l} />}
+          <p className="mk-qhint" style={{ margin: 0 }}>{onStart ? <>This is a preview. The lead stays in the queue until you select <b>Start working</b>.</> : 'This is a read-only preview.'}</p>
           <dl className="mk-facts" style={{ margin: 0 }}>
             <div><dt>Email</dt><dd>{l.email}</dd></div>
             {l.possibleEmail && <div><dt>Possible email</dt><dd>{l.possibleEmail}</dd></div>}
@@ -289,7 +407,7 @@ const Preview: React.FC<{ id: string; busy: boolean; onClose: () => void; onStar
       )}
       <div className="mk-dlg-foot">
         <button className="mk-btn" onClick={onClose}>Close</button>
-        <button className="mk-btn primary" autoFocus disabled={!l || busy} onClick={() => l && onStart(l)}>Start working</button>
+        {onStart && <button className="mk-btn primary" autoFocus disabled={!l || busy || !!l.isDoNotDisturb} onClick={() => l && onStart(l)}>Start working</button>}
       </div>
     </Dlg>
   );

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Inbox, Loader2, RefreshCw, ServerCrash, X } from 'lucide-react';
+import { API_BASE_URL } from '../services/api';
 import { describeError, isUnavailable } from './workspaceApi';
 import './workspace.css';
 
@@ -98,8 +99,10 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; text?
   </div>
 );
 
-export const Avatar: React.FC<{ name: string; size?: number; title?: string }> = ({ name, size = 28, title }) => (
-  <span className="ws-avatar" style={{ width: size, height: size, fontSize: size * 0.4 }} title={title ?? name}>{initialsOf(name)}</span>
+export const Avatar: React.FC<{ name: string; size?: number; title?: string; picture?: string | null }> = ({ name, size = 28, title, picture }) => (
+  <span className="ws-avatar" style={{ width: size, height: size, fontSize: size * 0.4 }} title={title ?? name}>
+    {picture ? <img className="ws-avatar-img" src={`${API_BASE_URL}${picture}`} alt="" /> : initialsOf(name)}
+  </span>
 );
 
 export const AvatarStack: React.FC<{ names: string[]; max?: number }> = ({ names, max = 4 }) => (

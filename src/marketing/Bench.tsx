@@ -1,16 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from '../services/toast';
-import { LeadDetail, LeadSummary, mk } from './marketingApi';
+import { HistoryEntry, LeadDetail, LeadSummary, mk } from './marketingApi';
 import { useLookups } from './lookupsContext';
 import { refreshCounts } from './counts';
 import AddHistory from './AddHistory';
 import { OPEN_STAGES, ago, isClosed, showError, useLoad } from './helpers';
-import { ErrorBox, HistoryItem, ImportedData, Loading, StagePill } from './ui';
+import { DndBadge, DndDlg, DndIcon, DndNotice, ErrorBox, HistoryItem, ImportedData, Loading, Spinner, StagePill } from './ui';
 
 type Filter = 'open' | 'closed' | 'all';
 type HistFilter = 'All' | 'Emails' | 'Calls & notes';
-const MAIL_KINDS = ['Email sent', 'Reply received'];
+const PAGE_FIRST = 5; // entries shown before "Show more"
+const PAGE_MORE = 20;
+/** The `kinds` the server filters on for each tab (All sends none). */
+const TAB_KINDS: Record<HistFilter, string[] | null> = { All: null, Emails: ['Email sent', 'Reply received'], 'Calls & notes': ['Call', 'Note', 'WhatsApp', 'LinkedIn', 'Other'] };
+const kindsParam = (f: HistFilter) => TAB_KINDS[f]?.join(',');
+
+interface Timeline { items: HistoryEntry[]; total: number; hasMore: boolean }
 
 export default function Bench() {
   const { leadId } = useParams();
@@ -40,7 +46,7 @@ export default function Bench() {
                 <div className="mk-empty mk-panel"><strong>Nothing here yet</strong>Go to the work queue and click a lead to start working on it.</div>
               ) : (list.data ?? []).map(l => (
                 <button key={l.id} className="mk-bl-item" aria-current={l.id === selectedId} onClick={() => navigate(`/marketing/bench/${l.id}`)}>
-                  <span className="top"><strong>{l.name}</strong><StagePill stage={l.stage} /></span>
+                  <span className="top"><strong>{l.name}{l.isDoNotDisturb && <DndBadge />}</strong><StagePill stage={l.stage} /></span>
                   <span className="meta">{l.company || l.email}</span>
                   <span className="meta">{l.emailsSent} email{l.emailsSent === 1 ? '' : 's'}, {l.lastContactAt ? `last contact ${ago(l.lastContactAt)} ago` : 'not contacted yet'}</span>
                 </button>
@@ -61,12 +67,76 @@ export default function Bench() {
 
 const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () => void }> = ({ id, onChanged, onReturned }) => {
   const lookups = useLookups();
-  const { data: lead, error, loading, reload, setData } = useLoad<LeadDetail>(() => mk.lead(id), [id]);
+  const { data: lead, error, loading, reload, setData } = useLoad<LeadDetail>(() => mk.lead(id, PAGE_FIRST), [id]);
   const [histFilter, setHistFilter] = useState<HistFilter>('All');
+  const [timeline, setTimeline] = useState<Timeline | null>(null); // null while the tab's first page loads
+  const [timelineError, setTimelineError] = useState<unknown>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const tlSeq = useRef(0); // ignores answers for a tab or lead that is no longer shown
+  const leadLoaded = !!lead;
+
+  /** First page of a tab straight from the server (skip 0, take 5). */
+  const fetchTab = async (tab: HistFilter) => {
+    const mine = ++tlSeq.current;
+    setTimeline(null); setTimelineError(null); setLoadingMore(false);
+    try {
+      const r = await mk.history(id, { skip: 0, take: PAGE_FIRST, kinds: kindsParam(tab) });
+      if (mine === tlSeq.current) setTimeline({ items: r.items, total: r.total, hasMore: r.hasMore });
+    } catch (e) { if (mine === tlSeq.current) setTimelineError(e); }
+  };
+
+  // the All tab starts from the detail response; other tabs ask the server
+  const firstLoad = useRef(true);
+  useEffect(() => {
+    if (!leadLoaded) return;
+    if (histFilter === 'All' && firstLoad.current && lead) {
+      firstLoad.current = false;
+      const total = lead.historyTotal ?? lead.history.length;
+      setTimeline({ items: lead.history.slice(0, PAGE_FIRST), total, hasMore: lead.hasMoreHistory ?? total > PAGE_FIRST });
+      return;
+    }
+    firstLoad.current = false;
+    fetchTab(histFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [histFilter, leadLoaded]);
+
+  const showMore = async () => {
+    if (!timeline || loadingMore) return;
+    const mine = ++tlSeq.current;
+    setLoadingMore(true);
+    try {
+      const r = await mk.history(id, { skip: timeline.items.length, take: PAGE_MORE, kinds: kindsParam(histFilter) });
+      if (mine !== tlSeq.current) return;
+      setTimeline(t => {
+        if (!t) return t;
+        const have = new Set(t.items.map(x => x.id));
+        return { items: [...t.items, ...r.items.filter(x => !have.has(x.id))], total: r.total, hasMore: r.hasMore };
+      });
+    } catch (e) { if (mine === tlSeq.current) showError(e); }
+    finally { if (mine === tlSeq.current) setLoadingMore(false); }
+  };
+
+  /**
+   * Takes a LeadDetail answered after an action (log, stage, score, pick-up, return). The server sends the full history,
+   * so the lead keeps only the newest 5 and the open tab is rebuilt from it; if the answer is not the full history
+   * the tab is fetched again instead.
+   */
+  const accept = (d: LeadDetail) => {
+    const total = d.historyTotal ?? d.history.length;
+    const complete = d.history.length >= total;
+    setData({ ...d, history: d.history.slice(0, PAGE_FIRST), historyTotal: total, hasMoreHistory: total > PAGE_FIRST });
+    const kinds = TAB_KINDS[histFilter];
+    if (!complete) { fetchTab(histFilter); return; }
+    const all = kinds ? d.history.filter(n => kinds.includes(n.kind)) : d.history;
+    tlSeq.current++;
+    setLoadingMore(false); setTimelineError(null);
+    setTimeline({ items: all.slice(0, PAGE_FIRST), total: all.length, hasMore: all.length > PAGE_FIRST });
+  };
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState(lookups.closeReasons[0] ?? '');
   const [scoreText, setScoreText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dndOpen, setDndOpen] = useState(false);
 
   const leadScore = lead?.score;
   useEffect(() => { if (leadScore !== undefined) setScoreText(String(leadScore)); }, [leadScore]);
@@ -81,7 +151,7 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
     setBusy(true);
     try {
       const d = await run();
-      setData(d);
+      accept(d);
       toast.success(message);
       onChanged();
     } catch (e) {
@@ -97,15 +167,20 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
     if (v !== lead.score) apply(() => mk.setScore(lead.id, v), `Score set to ${v}`);
   };
 
-  const hist = lead.history.filter(n => histFilter === 'All' || (histFilter === 'Emails' ? MAIL_KINDS.includes(n.kind) : !MAIL_KINDS.includes(n.kind)));
-
   return (
     <>
       <Link to="/marketing/queue" className="mk-backlink">Back to work queue</Link>
       <div className="mk-detail-head">
         <div><h2>{lead.name}</h2><div style={{ color: 'var(--mk-muted)' }}>{[lead.title, lead.company].filter(Boolean).join(', ') || 'No company'}</div></div>
-        <StagePill stage={lead.stage} large>{closed ? `Closed – ${lead.closeReason ?? ''}` : lead.stage}</StagePill>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {lead.isDoNotDisturb && <DndBadge large />}
+          <StagePill stage={lead.stage} large>{closed ? `Closed – ${lead.closeReason ?? ''}` : lead.stage}</StagePill>
+          {lead.isMine && !lead.isDoNotDisturb && (
+            <button className="mk-btn sm" disabled={busy} title="They will not be emailed again." onClick={() => setDndOpen(true)}><DndIcon />Do not disturb</button>
+          )}
+        </div>
       </div>
+      {lead.isDoNotDisturb && <div style={{ marginBottom: 16 }}><DndNotice lead={lead} /></div>}
 
       <div className="mk-hist-top">
         <div className="mk-hist-head">
@@ -116,7 +191,15 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
             ))}
           </div>
         </div>
-        {hist.length ? <ol className="mk-timeline">{hist.map(n => <HistoryItem key={n.id} n={n} />)}</ol> : <p style={{ color: 'var(--mk-muted)' }}>Nothing here yet.</p>}
+        {timelineError && !timeline ? <ErrorBox error={timelineError} onRetry={() => fetchTab(histFilter)} />
+          : !timeline ? <Loading label="Loading history..." />
+          : timeline.items.length ? <ol className="mk-timeline">{timeline.items.map(n => <HistoryItem key={n.id} n={n} />)}</ol>
+          : <p style={{ color: 'var(--mk-muted)' }}>Nothing here yet.</p>}
+        {timeline?.hasMore && (
+          <button className="mk-btn sm" style={{ marginTop: 8 }} disabled={loadingMore} onClick={showMore}>
+            {loadingMore && <Spinner />}Show more (remaining {Math.max(0, timeline.total - timeline.items.length)})
+          </button>
+        )}
       </div>
 
       <dl className="mk-facts">
@@ -183,7 +266,23 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
         </div>
       )}
 
-      <AddHistory lead={lead} onSaved={d => { setData(d); onChanged(); }} />
+      <AddHistory lead={lead} onSaved={d => { accept(d); onChanged(); }} />
+
+      {dndOpen && (
+        <DndDlg
+          name={lead.name} busy={busy} onCancel={() => setDndOpen(false)}
+          onConfirm={async reason => {
+            setBusy(true);
+            try {
+              const msg = await mk.moveToDnd(lead.id, reason);
+              toast.success(msg || 'Moved to the Do Not Disturb list.');
+              setDndOpen(false);
+              onReturned(); // leaves the bench: refresh list and counts, select none
+            } catch (e) { showError(e); setDndOpen(false); reload(); onChanged(); }
+            finally { setBusy(false); }
+          }}
+        />
+      )}
     </>
   );
 };

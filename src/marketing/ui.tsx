@@ -72,8 +72,14 @@ export const FileList: React.FC<{ files: Attachment[] }> = ({ files }) =>
     </ul>
   ) : null;
 
+/** Dot colour per history kind; any other kind (Call, Note, system kinds) keeps the default look. */
+const KIND_CLASS: Record<string, string> = {
+  'Do not disturb': 'is-dnd', 'DND removed': 'is-other',
+  'Email sent': 'is-mail', 'Reply received': 'is-reply', WhatsApp: 'is-whatsapp', LinkedIn: 'is-linkedin', Other: 'is-other',
+};
+
 export const HistoryItem: React.FC<{ n: HistoryEntry }> = ({ n }) => (
-  <li className={n.kind === 'Email sent' ? 'is-mail' : n.kind === 'Reply received' ? 'is-reply' : ''}>
+  <li className={KIND_CLASS[n.kind] ?? ''}>
     <span className="k">{n.kind}</span><time>{when(n.occurredAt)}</time>
     {n.subject && <p><strong>{linkify(n.subject)}</strong></p>}
     {n.text && <p>{linkify(n.text)}</p>}
@@ -124,6 +130,45 @@ export const ImportedData: React.FC<{ fields?: ImportedField[]; skipValues?: (st
     </section>
   );
 };
+
+/** Red "DND" badge for leads on the Do Not Disturb list. */
+export const DndBadge: React.FC<{ large?: boolean }> = ({ large }) => (
+  <span className="mk-pill mk-dnd-badge" style={large ? { fontSize: 13 } : undefined} title="This lead is on the Do Not Disturb list">{large ? 'Do Not Disturb' : 'DND'}</span>
+);
+
+/** Reason plus who/when, shown on a DND lead's preview and detail. */
+export const DndNotice: React.FC<{ lead: { dndReason?: string | null; dndByName?: string | null; dndAt?: string | null } }> = ({ lead }) => (
+  <div className="mk-dnd-note" role="note">
+    <strong>Do Not Disturb</strong>
+    {lead.dndReason && <div>Reason: {lead.dndReason}</div>}
+    {(lead.dndByName || lead.dndAt) && <div className="mk-muted-sm">Added{lead.dndByName ? ` by ${lead.dndByName}` : ''}{lead.dndAt ? ` on ${when(lead.dndAt)}` : ''}</div>}
+  </div>
+);
+
+/** Confirm dialog for moving a lead to Do Not Disturb, with an optional reason. */
+export const DndDlg: React.FC<{ name: string; busy?: boolean; onConfirm: (reason: string) => void; onCancel: () => void }> = ({ name, busy, onConfirm, onCancel }) => {
+  const [reason, setReason] = React.useState('');
+  return (
+    <Dlg label="Do not disturb" onClose={() => { if (!busy) onCancel(); }}>
+      <div className="mk-dlg-body">
+        <h2 style={{ fontSize: 18, margin: 0 }}>Move {name} to Do Not Disturb?</h2>
+        <p style={{ margin: 0 }}>They will not be emailed again and will leave the queue/work bench.</p>
+        <div className="mk-field">
+          <label htmlFor="dnd-reason">Reason (optional)</label>
+          <textarea id="dnd-reason" maxLength={500} value={reason} disabled={busy} placeholder="e.g. Replied asking to unsubscribe" onChange={e => setReason(e.target.value)} />
+        </div>
+      </div>
+      <div className="mk-dlg-foot">
+        <button className="mk-btn" onClick={onCancel} disabled={busy}>Cancel</button>
+        <button className="mk-btn danger solid" onClick={() => onConfirm(reason.trim())} disabled={busy}>{busy && <Spinner />}Move to Do Not Disturb</button>
+      </div>
+    </Dlg>
+  );
+};
+
+export const DndIcon: React.FC = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-9.3-5M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M10.3 21a1.9 1.9 0 0 0 3.4 0M2 2l20 20" /></svg>
+);
 
 export const Spinner: React.FC = () => <span className="mk-spin" aria-hidden />;
 

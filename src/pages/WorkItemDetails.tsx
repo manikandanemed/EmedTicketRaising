@@ -11,6 +11,7 @@ import {
   SoftwareBuildDto,
   API_BASE_URL
 } from '../services/api';
+import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
 import { toast } from '../services/toast';
 import { 
@@ -941,7 +942,7 @@ export default function WorkItemDetails() {
               <div style={{ position: 'relative' }}>
                 <select 
                   className="form-select" 
-                  value={workItem.status} 
+                  value={normalizeWorkItemStatus(workItem.status)} 
                   onChange={handleStatusChange}
                   disabled={updatingStatus || isLocked}
                   style={{ paddingRight: '30px' }}
@@ -956,6 +957,7 @@ export default function WorkItemDetails() {
                   <option value="reopen">RE-OPEN</option>
                   <option value="testing_completed">TESTING COMPLETED</option>
                   <option value="released">RELEASED</option>
+                  <option value="future_release">MOVED TO FUTURE RELEASE</option>
                 </select>
                 {updatingStatus && (
                   <Loader2 size={16} className="animate-spin" style={{ position: 'absolute', right: '10px', top: '14px', color: 'var(--primary)' }} />

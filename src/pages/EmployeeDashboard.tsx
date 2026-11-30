@@ -18,6 +18,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { api, EmployeeDashboardResponseDto, WorkItemDto, EmployeeDropdownDto } from '../services/api';
+import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useDebounce } from '../hooks/useDebounce';
 
 export default function EmployeeDashboard() {
@@ -467,7 +468,7 @@ export default function EmployeeDashboard() {
                       <td>
                         <select
                           className="form-select"
-                          value={item.status}
+                          value={normalizeWorkItemStatus(item.status)}
                           onChange={(e) => handleStatusChange(item.id, e.target.value)}
                           style={{
                             padding: '4px 8px',
@@ -480,8 +481,6 @@ export default function EmployeeDashboard() {
                             borderColor: sc.color
                           }}
                         >
-                          <option value="todo">TO DO</option>
-                          <option value="pending">PENDING</option>
                           <option value="assigned">ASSIGNED</option>
                           <option value="open">OPEN</option>
                           <option value="reopened">REOPENED</option>

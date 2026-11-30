@@ -18,6 +18,7 @@ import {
   X
 } from 'lucide-react';
 import { api, WorkItemDto, BugDto, API_BASE_URL, ClientDto, ProductDto, ModuleDto, SoftwareBuildDto } from '../services/api';
+import { normalizeWorkItemStatus } from '../services/workItemStatus';
 
 export default function MyWorks() {
   const navigate = useNavigate();
@@ -53,7 +54,7 @@ export default function MyWorks() {
   const [selectedProjectIdForCreation, setSelectedProjectIdForCreation] = useState<number | ''>('');
   const [createAnother, setCreateAnother] = useState(false);
   const [functionalWorkType, setFunctionalWorkType] = useState('Functional Requirements');
-  const [functionalStatus, setFunctionalStatus] = useState('pending');
+  const [functionalStatus, setFunctionalStatus] = useState('assigned');
   const [functionalStartDate, setFunctionalStartDate] = useState('');
   const [functionalDueDate, setFunctionalDueDate] = useState('');
   const [functionalParentId, setFunctionalParentId] = useState<number | ''>('');
@@ -122,7 +123,7 @@ export default function MyWorks() {
     setEditTaskDesc(item.description || '');
     setEditTaskPriority((item.priority as any) || 'medium');
     setEditTaskAssignedId(item.assignedToUserId || '');
-    setEditTaskStatus(item.status || '');
+    setEditTaskStatus(normalizeWorkItemStatus(item.status));
     setEditTaskDueDate(item.dueDate ? item.dueDate.substring(0, 10) : '');
     setEditTaskLabels(item.labels || '');
     setEditTaskTeam(item.team || '');
@@ -934,7 +935,7 @@ export default function MyWorks() {
                           <td>
                             <select
                               className="form-select"
-                              value={item.status}
+                              value={normalizeWorkItemStatus(item.status)}
                               onChange={(e) => handleUpdateTaskStatus(item.id, e.target.value)}
                               style={{
                                 padding: '4px 8px',
@@ -955,6 +956,7 @@ export default function MyWorks() {
                               <option value="reopen">RE-OPEN</option>
                               <option value="testing_completed">TESTING COMPLETED</option>
                               <option value="released">RELEASED</option>
+                              <option value="future_release">MOVED TO FUTURE RELEASE</option>
                             </select>
                           </td>
                           <td>
@@ -1357,7 +1359,7 @@ export default function MyWorks() {
                       if (val === 'Bug') {
                         setFunctionalStatus('new');
                       } else {
-                        setFunctionalStatus('pending');
+                        setFunctionalStatus('assigned');
                       }
                     }}
                   >
@@ -1384,7 +1386,6 @@ export default function MyWorks() {
                       </>
                     ) : (
                       <>
-                        <option value="pending">TO DO</option>
                         <option value="assigned">ASSIGNED</option>
                         <option value="reopened">REOPEN</option>
                         <option value="in_progress">IN PROGRESS</option>
@@ -1915,7 +1916,6 @@ export default function MyWorks() {
                 <div className="form-group" style={{ margin: 0 }}>
                   <label style={{ fontWeight: 700, fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Status</label>
                   <select className="form-select" value={editTaskStatus} onChange={e => setEditTaskStatus(e.target.value)}>
-                    <option value="pending">Pending</option>
                     <option value="assigned">Assigned</option>
                     <option value="in_progress">In Progress</option>
                     <option value="completed">Completed</option>

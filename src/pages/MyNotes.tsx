@@ -30,7 +30,9 @@ export default function MyNotes() {
       try {
         const res = await api.getEmployeesDropdown();
         if (res.success) setEmployees(res.data);
-      } catch (err) {}
+      } catch (err: any) {
+        toast.error(err?.message || 'Could not load the list of people to assign notes to');
+      }
     };
     fetchEmployees();
   }, []);

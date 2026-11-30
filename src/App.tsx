@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { toast, ToastMessage } from './services/toast';
 import { UserSession, API_BASE_URL, api } from './services/api';
-import { workspaceEnabled, workspaceNavItems, useProspectNav, WorkspaceNavbarItems, WorkspaceApp } from './workspace';
+import { workspaceEnabled, workspaceNavItems, useProspectNav, WorkspaceNavbarItems, WorkspaceApp, OwnProfile } from './workspace';
 import { MarketingApp } from './marketing';
 import { useMarketingNav } from './marketing/nav';
 
@@ -75,6 +75,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [ownProfileOpen, setOwnProfileOpen] = useState(false);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -164,7 +165,13 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             fontSize: '0.88rem',
             fontWeight: 600
           }}>
-            <div style={{
+            <button
+              type="button"
+              onClick={() => (workspaceEnabled ? setOwnProfileOpen(true) : navigate('/reset-password'))}
+              title="My profile"
+              aria-label="Open my profile"
+              style={{
+              padding: 0, cursor: 'pointer', border: 'none', overflow: 'hidden',
               width: '28px', height: '28px',
               borderRadius: '50%',
               background: 'linear-gradient(135deg, #FDE68A 0%, #FBBF24 100%)',
@@ -177,8 +184,10 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               flexShrink: 0,
               boxShadow: '0 0 0 2px rgba(255,255,255,0.3)'
             }}>
-              {initials[0]}
-            </div>
+              {user.profilePicture
+                ? <img src={`${API_BASE_URL}${user.profilePicture}`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : initials[0]}
+            </button>
             <span className="navbar-user-name">{user.name}</span>
             {user.roles && user.roles.length > 1 ? (
               <select
@@ -332,6 +341,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           {children}
         </main>
       </div>
+      {workspaceEnabled && ownProfileOpen && <Suspense fallback={null}><OwnProfile onClose={() => setOwnProfileOpen(false)} /></Suspense>}
     </div>
   );
 };

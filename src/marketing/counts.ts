@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { mk } from './marketingApi';
 
-/** Queue / bench counts shown in the sidebar. Refreshed after every action. */
-interface Counts { queue: number; bench: number; loaded: boolean }
-let state: Counts = { queue: 0, bench: 0, loaded: false };
+/** Queue / bench / archive counts shown in the sidebar. Refreshed after every action. */
+interface Counts { queue: number; bench: number; archived: number; dnd: number; loaded: boolean }
+let state: Counts = { queue: 0, bench: 0, archived: 0, dnd: 0, loaded: false };
 const listeners = new Set<() => void>();
 const set = (s: Counts) => { state = s; listeners.forEach(l => l()); };
 
 export async function refreshCounts() {
   try {
     const d = await mk.dashboard();
-    set({ queue: d.waitingInQueue, bench: d.onMyBench, loaded: true });
+    set({ queue: d.waitingInQueue, bench: d.onMyBench, archived: d.archived ?? 0, dnd: d.doNotDisturb ?? 0, loaded: true });
   } catch { /* keep the last numbers */ }
 }
 

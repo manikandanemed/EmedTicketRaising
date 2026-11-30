@@ -14,7 +14,11 @@ let fileKey = 0;
 export default function AddHistory({ lead, onSaved }: { lead: LeadDetail; onSaved: (d: LeadDetail) => void }) {
   const lookups = useLookups();
   const kinds = lookups.loggableKinds;
-  const [kind, setKind] = useState('Email sent');
+  const dnd = !!lead.isDoNotDisturb;
+  const [kind, setKind] = useState(() => {
+    const allowed = dnd ? kinds.filter(k => k !== 'Email sent') : kinds;
+    return allowed.includes('Email sent') || !allowed.length ? 'Email sent' : allowed[0];
+  });
   const [when, setWhen] = useState(localNow());
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
@@ -67,9 +71,15 @@ export default function AddHistory({ lead, onSaved }: { lead: LeadDetail; onSave
     }
   };
 
-  const label = isMail ? 'Message' : kind === 'Reply received' ? 'What did they say? *' : kind === 'Call' ? 'Call notes *' : 'Note *';
-  const placeholder = isMail ? 'Paste the email you sent (optional)' : kind === 'Reply received' ? 'e.g. Asked for pricing for 10 seats'
-    : kind === 'Call' ? 'e.g. 15-minute call, wants a demo next week' : 'Anything worth remembering';
+  const TEXT_HINTS: Record<string, [string, string]> = {
+    'Reply received': ['What did they say? *', 'e.g. Asked for pricing for 10 seats'],
+    Call: ['Call notes *', 'e.g. 15-minute call, wants a demo next week'],
+    Note: ['Note *', 'Anything worth remembering'],
+    WhatsApp: ['What was discussed on WhatsApp? *', 'e.g. Shared the brochure, will reply on Monday'],
+    LinkedIn: ['What happened on LinkedIn? *', 'e.g. Connection accepted, sent an intro message'],
+    Other: ['Describe the contact *', 'What happened, and how did you reach them?'],
+  };
+  const [label, placeholder] = isMail ? ['Message', 'Paste the email you sent (optional)'] : (TEXT_HINTS[kind] ?? [`${kind} *`, 'Describe what happened']);
 
   return (
     <div className="mk-logbox">
@@ -78,10 +88,15 @@ export default function AddHistory({ lead, onSaved }: { lead: LeadDetail; onSave
         <label htmlFor="lg-when">When</label>
         <input type="datetime-local" id="lg-when" value={when} onChange={e => setWhen(e.target.value)} style={{ width: 'auto', alignSelf: 'flex-start' }} />
       </div>
-      <div className="mk-seg" role="group" aria-label="What happened">
-        {kinds.map(k => (
-          <button key={k} type="button" aria-pressed={k === kind} onClick={() => { setKind(k); setInvalid(null); }}>{k}</button>
-        ))}
+      <div className="mk-field">
+        <label htmlFor="lg-kind">Type</label>
+        <select id="lg-kind" value={kind} onChange={e => { setKind(e.target.value); setInvalid(null); }} style={{ width: 'auto', alignSelf: 'flex-start' }}>
+          {kinds.map(k => {
+            const off = dnd && k === 'Email sent';
+            return <option key={k} value={k} disabled={off} title={off ? 'Lead is on the Do Not Disturb list' : undefined}>{k}</option>;
+          })}
+        </select>
+        {dnd && <span className="hint" style={{ fontSize: 12 }}>Log email is unavailable: lead is on the Do Not Disturb list.</span>}
       </div>
       {isMail && (
         <div className="mk-field">
