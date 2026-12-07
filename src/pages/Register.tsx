@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import { roleDisplay } from '../services/roles';
+import React,{ useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import Brand from '../components/Brand';
 import { api } from '../services/api';
 import {
-  Layers, Shield, User as UserIcon, AlertCircle, CheckCircle,
+  Shield, User as UserIcon, AlertCircle, CheckCircle,
   Mail, Lock, Phone, ArrowRight
 } from 'lucide-react';
 
@@ -84,16 +86,8 @@ export default function Register() {
       }}>
         {/* Logo & Header */}
         <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div style={{
-            width: '64px', height: '64px',
-            borderRadius: '18px',
-            background: 'linear-gradient(135deg, var(--primary-dark), hsl(185,80%,40%))',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 18px',
-            boxShadow: '0 0 30px var(--primary-glow)',
-            animation: 'float 4s ease-in-out infinite',
-          }}>
-            <Layers size={32} color="#fff" />
+          <div style={{ margin: '0 auto 18px', animation: 'float 4s ease-in-out infinite', display: 'flex', justifyContent: 'center' }}>
+            <Brand iconSize={56} textSize="2rem" />
           </div>
           <h1 style={{
             fontFamily: 'var(--font-display)',
@@ -108,7 +102,7 @@ export default function Register() {
             Create account 🚀
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Join <strong style={{ color: 'var(--text-secondary)' }}>eMed Ticketing System</strong> and start tracking
+            Join <strong style={{ color: 'var(--text-secondary)' }}>emedconnect</strong> and start tracking
           </p>
         </div>
 
@@ -124,7 +118,7 @@ export default function Register() {
               onClick={() => setUserType('Employee')}
             >
               <UserIcon size={15} />
-              Employee
+              {roleDisplay('Employee')}
             </button>
             <button
               type="button"

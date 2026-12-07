@@ -95,6 +95,8 @@ export default function WorkItemDetails() {
   const [updatingAssignee, setUpdatingAssignee] = useState(false);
   const [dueDateInput, setDueDateInput] = useState('');
   const [updatingDueDate, setUpdatingDueDate] = useState(false);
+  const [labelsInput, setLabelsInput] = useState("");
+  const [updatingLabels, setUpdatingLabels] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [updatingTitle, setUpdatingTitle] = useState(false);
@@ -177,6 +179,7 @@ export default function WorkItemDetails() {
     } else {
       setDueDateInput('');
     }
+    setLabelsInput(workItem?.labels ?? '');
   }, [workItem]);
 
   useEffect(() => {
@@ -347,6 +350,22 @@ export default function WorkItemDetails() {
       toast.error(err.message || 'Failed to update due date');
     } finally {
       setUpdatingDueDate(false);
+    }
+  };
+
+  const handleLabelsUpdate = async () => {
+    if (!workItem) return;
+    setUpdatingLabels(true);
+    try {
+      const res = await api.updateWorkItemLabels(workItem.id, labelsInput.trim() || null);
+      if (res.success) {
+        setWorkItem(res.data);
+        toast.success('Labels updated successfully!');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update labels');
+    } finally {
+      setUpdatingLabels(false);
     }
   };
 
@@ -1011,27 +1030,32 @@ export default function WorkItemDetails() {
             </div>
 
             {/* Labels */}
-            {workItem.labels && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label>Labels</label>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  background: 'rgba(236, 72, 153, 0.1)',
-                  color: '#f472b6',
-                  border: '1px solid rgba(236, 72, 153, 0.2)',
-                  borderRadius: '6px',
-                  padding: '6px 12px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  textTransform: 'capitalize',
-                  width: '100%',
-                  justifyContent: 'center'
-                }}>
-                  {workItem.labels}
-                </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="wi-labels">Labels</label>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                <input
+                  id="wi-labels"
+                  type="text"
+                  className="form-input"
+                  value={labelsInput}
+                  maxLength={200}
+                  placeholder="e.g. Webapp"
+                  onChange={(e) => setLabelsInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleLabelsUpdate(); }}
+                  disabled={updatingLabels || isLocked}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleLabelsUpdate}
+                  disabled={updatingLabels || isLocked || labelsInput.trim() === (workItem.labels ?? "").trim()}
+                  style={{ padding: "10px 14px", fontSize: "0.85rem" }}
+                >
+                  Save
+                </button>
               </div>
-            )}
+            </div>
 
             {/* Team */}
             {workItem.team && (

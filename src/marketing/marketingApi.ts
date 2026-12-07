@@ -157,7 +157,8 @@ export const mk = {
   restoreImport: async (id: string) => { const r = await callFull<ImportArchiveResult>(`/leads/imports/${id}/restore`, { method: 'POST' }); return { message: r.message, ...r.data }; },
   /** The original uploaded Excel file (raw binary, not the envelope). Errors surface as ApiError with the server's message. */
   importFile: async (id: string): Promise<Blob> => (await send(`/leads/imports/${id}/file`)).blob(),
-  bench: (status: 'open' | 'closed' | 'all') => call<LeadSummary[]>(`/leads/bench?status=${status}`),
+  bench: (status: string, search?: string) =>
+    call<LeadSummary[]>(`/leads/bench?status=${encodeURIComponent(status)}${search ? `&search=${encodeURIComponent(search)}` : ''}`),
   lead: (id: string, historyLimit?: number) => call<LeadDetail>(`/leads/${id}${historyLimit ? `?historyLimit=${historyLimit}` : ''}`),
   /** A page of a lead's history, newest first. `kinds` is a comma separated list of history kinds. */
   history: (id: string, o: { skip: number; take: number; kinds?: string }) => {

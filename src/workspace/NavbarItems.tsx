@@ -1,21 +1,33 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, Search, Users, X } from 'lucide-react';
+import { Bell, ChevronDown, FileText, Search, Users, X } from 'lucide-react';
+import { EMPLOYEE_ROLE_LABEL } from '../services/roles';
 import { useDebounce } from '../hooks/useDebounce';
-import { NotificationList, PeopleList, wsApi, describeError } from './workspaceApi';
+import { NotificationList, PeopleList, PersonStat, wsApi, describeError, isWorkspaceDown } from './workspaceApi';
 import { confirmLeave } from './leaveGuard';
-import { MailCountsLine, NO_MAILS, PersonProfileDialog, countsByPerson } from './ProfileDialog';
-import { useMe } from './session';
+import { PersonProfileDialog } from './ProfileDialog';
 import { Avatar, EmptyState, ErrorState, Loading, roleLabel, timeAgo, useLoad } from './ui';
 
 const ROLE_TABS: { key: string; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'Employee', label: 'Employees' },
+  { key: 'Employee', label: EMPLOYEE_ROLE_LABEL }, // the filter value stays "Employee"
   { key: 'ProductManager', label: 'Product Managers' },
   { key: 'Marketing', label: 'Marketing Team' },
 ];
 
-const NONE = NO_MAILS;
+/** The role-specific counts of a person card, rendered the same way for every role. */
+const StatsLine: React.FC<{ stats?: PersonStat[] }> = ({ stats }) => {
+  if (!stats || stats.length === 0) return null;
+  return (
+    <div className="ws-person-counts" aria-label="Stats">
+      {stats.map(s => (
+        <span key={s.key}>
+          <b style={s.tone === 'warn' ? { color: 'var(--danger)' } : s.tone === 'good' ? { color: 'var(--success)' } : undefined}>{s.value}</b> {s.label}
+        </span>
+      ))}
+    </div>
+  );
+};
 
 // ---------- People panel ----------
 
@@ -35,8 +47,8 @@ const PeoplePanel: React.FC = () => {
     () => (open ? wsApi.listPeople({ role: role === 'all' ? undefined : role, search: debounced }) : Promise.resolve(total.data ?? { totalCount: 0, roleCounts: {}, items: [] })),
     [open, role, debounced],
   );
-  const mails = useLoad(() => (open ? wsApi.listCampaigns() : Promise.resolve(null)), [open]);
-  const counts = useMemo(() => countsByPerson(mails.data?.items ?? []), [mails.data]);
+  // campaign mails are only needed for the Marketing profile dialog, so load them when a profile is opened
+  const mails = useLoad(() => (profileId !== null ? wsApi.listCampaigns() : Promise.resolve(null)), [profileId !== null]);
 
   // closes on navigation, Esc and an outside click
   useEffect(() => { setOpen(false); }, [location.pathname]);
@@ -106,7 +118,7 @@ const PeoplePanel: React.FC = () => {
 
             <div className="ws-people-body">
               {people.loading ? <Loading compact label="Loading people..." />
-                : people.error ? <ErrorState compact error={people.error} onRetry={people.reload} />
+                : people.error ? <ErrorState compact workspaceCall error={people.error} onRetry={people.reload} />
                 : (people.data?.items.length ?? 0) === 0 ? <EmptyState title="Nobody matches" text="Try another name or role." />
                 : (
                   <div className="ws-people-grid">
@@ -115,8 +127,8 @@ const PeoplePanel: React.FC = () => {
                         <Avatar name={p.name} size={40} picture={p.profilePicture} />
                         <div className="ws-person-info">
                           <strong>{p.name}</strong>
-                          <span className="ws-muted">{roleLabel(p.role)}</span>
-                          {mails.loading ? <span className="ws-muted ws-small">Loading mails...</span> : <MailCountsLine counts={counts.get(p.id) ?? NONE} />}
+                          <span className="ws-muted">{roleLabel(p.role, p.roleLabel)}</span>
+                          <StatsLine stats={p.stats} />
                         </div>
                       </button>
                     ))}
@@ -145,6 +157,7 @@ const NotificationBell: React.FC = () => {
   const [list, setList] = useState<NotificationList | null>(null);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false); // 404 / 503: workspace off or not ready
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -154,9 +167,11 @@ const NotificationBell: React.FC = () => {
       setList(result);
       setUnread(result.unreadCount);
       setError(null);
+      setUnavailable(false);
       return result;
     } catch (e) {
-      setError(describeError(e));
+      if (isWorkspaceDown(e)) { setUnavailable(true); setUnread(0); setError(null); }
+      else setError(describeError(e));
       return null;
     }
   };
@@ -165,7 +180,9 @@ const NotificationBell: React.FC = () => {
   useEffect(() => {
     fetchList();
     const timer = setInterval(() => { if (!document.hidden) fetchList(); }, POLL_MS);
-    return () => clearInterval(timer);
+    const onVisible = () => { if (!document.hidden) fetchList(); }; // catch up right away when the tab comes back
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
 
   useEffect(() => { setOpen(false); }, [location.pathname]);
@@ -192,30 +209,36 @@ const NotificationBell: React.FC = () => {
     <div className="ws-bell" ref={wrapRef}>
       <button className="ws-icon-btn" onClick={toggle} aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} aria-expanded={open}>
         <Bell size={16} />
-        {unread > 0 && <span className="ws-bell-badge">{unread > 99 ? '99+' : unread}</span>}
+        {!unavailable && unread > 0 && <span className="ws-bell-badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <div className="ws-bell-menu" role="menu">
           <div className="ws-bell-head">Notifications</div>
+          {unavailable ? (
+            <div className="ws-bell-empty">Notifications unavailable</div>
+          ) : (<>
           {error && <div className="ws-bell-error">{error}</div>}
-          {!list ? <Loading compact /> : list.items.length === 0 ? (
-            <div className="ws-bell-empty">You are all caught up.</div>
+          {!list ? (error ? null : <Loading compact />) : list.items.length === 0 ? (
+            <div className="ws-bell-empty">You're all caught up</div>
           ) : (
             <ul>
               {list.items.map(n => (
                 <li key={n.id}>
                   <button
                     className={`ws-bell-item ${freshIds.has(n.id) ? 'fresh' : ''}`}
-                    disabled={!n.link}
                     onClick={() => { if (n.link && !confirmLeave()) return; setOpen(false); if (n.link) navigate(n.link); }}
                   >
-                    <span>{n.message}</span>
+                    <span style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      {n.type === 'note_assigned' && <FileText size={14} style={{ flexShrink: 0, marginTop: 2, color: 'var(--primary)' }} aria-hidden="true" />}
+                      <span>{n.message}</span>
+                    </span>
                     <span className="ws-muted ws-small">{timeAgo(n.createdAt)}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
+          </>)}
         </div>
       )}
     </div>
@@ -223,11 +246,10 @@ const NotificationBell: React.FC = () => {
 };
 
 export default function NavbarItems() {
-  const { isPM } = useMe();
   return (
     <>
       <PeoplePanel />
-      {!isPM && <NotificationBell />}
+      <NotificationBell />
     </>
   );
 }

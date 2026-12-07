@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Inbox, Loader2, RefreshCw, ServerCrash, X } from 'lucide-react';
 import { API_BASE_URL } from '../services/api';
-import { describeError, isUnavailable } from './workspaceApi';
+import { roleDisplay } from '../services/roles';
+import { describeError, isUnavailable, isWorkspaceDown } from './workspaceApi';
 import './workspace.css';
 
 // ---------- time and text ----------
@@ -31,11 +32,9 @@ export function initialsOf(name: string): string {
   return name.split(/\s+/).filter(Boolean).map(n => n[0]).join('').toUpperCase().slice(0, 2) || '?';
 }
 
-export function roleLabel(role: string): string {
-  if (role === 'ProductManager') return 'Product Manager';
-  if (role === 'Marketing' || role === 'MarketingTeam') return 'Marketing Team';
-  if (role === 'Both') return 'Employee / Product Manager';
-  return role;
+/** Display text for a role; prefers the server's `roleLabel` when the item has one. */
+export function roleLabel(role: string, serverLabel?: string | null): string {
+  return serverLabel || roleDisplay(role);
 }
 
 export function plural(n: number, one: string, many = `${one}s`): string {
@@ -77,14 +76,15 @@ export const Loading: React.FC<{ label?: string; compact?: boolean }> = ({ label
   </div>
 );
 
-export const ErrorState: React.FC<{ error: unknown; onRetry?: () => void; compact?: boolean }> = ({ error, onRetry, compact }) => {
-  const off = isUnavailable(error);
+export const ErrorState: React.FC<{ error: unknown; onRetry?: () => void; compact?: boolean; workspaceCall?: boolean }> = ({ error, onRetry, compact, workspaceCall }) => {
+  // workspaceCall: the failed call was a /api/workspace/* one, so a 404 also means "feature off"
+  const off = isUnavailable(error) || (!!workspaceCall && isWorkspaceDown(error));
   const denied = !off && /do not have access|no longer have permission|only the owner|only .* can/i.test(describeError(error));
   return (
     <div className={`ws-state ws-state-error ${compact ? 'compact' : ''}`} role="alert">
       {off ? <ServerCrash size={26} /> : <AlertCircle size={26} />}
       <strong>{off ? 'Workspace is not available right now' : denied ? 'You do not have access to this' : 'Something went wrong'}</strong>
-      <span>{describeError(error)}</span>
+      <span>{off ? 'Workspace is temporarily unavailable, please try again later' : describeError(error)}</span>
       {onRetry && !denied && <button className="btn btn-secondary" onClick={onRetry}><RefreshCw size={14} /> Try again</button>}
     </div>
   );

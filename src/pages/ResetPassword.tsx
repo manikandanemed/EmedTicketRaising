@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import { roleDisplay } from '../services/roles';
+import React,{ useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { api, API_BASE_URL } from '../services/api';
 import { useAuth } from '../App';
@@ -17,6 +18,34 @@ export default function ResetPassword() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [countdown, setCountdown] = useState(3);
+
+  // Display name
+  const [nameInput, setNameInput] = useState(user?.name ?? '');
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const [nameSaved, setNameSaved] = useState(false);
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || savingName) return;
+    const trimmed = nameInput.trim();
+    if (!trimmed) { setNameError('Name cannot be empty.'); return; }
+    if (trimmed.length > 100) { setNameError('Name must be 100 characters or fewer.'); return; }
+    setSavingName(true); setNameError(''); setNameSaved(false);
+    try {
+      const res = await api.updateName(trimmed);
+      if (!res.success) throw new Error(res.message || 'Failed to update name');
+      // the JWT keeps the old name until the next login, so use the saved value from the response
+      const saved = res.data || trimmed;
+      updateUser({ ...user, name: saved });
+      setNameInput(saved);
+      setNameSaved(true);
+    } catch (err: any) {
+      setNameError(err?.message || 'Failed to update name');
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   // Photo Upload State
   const [uploading, setUploading] = useState(false);
@@ -321,9 +350,29 @@ export default function ResetPassword() {
           <div style={{ marginBottom: '16px', textAlign: 'center' }}>
             <h4 style={{ margin: '0 0 10px 0', fontSize: '1.2rem', fontWeight: 800, color: '#0F172A' }}>{user.name}</h4>
             <span className="badge" style={{ background: '#F0EDFF', color: 'var(--primary)', padding: '4px 12px', borderRadius: '20px', fontWeight: 600, fontSize: '0.8rem' }}>
-              {user.userType === 'ProductManager' ? 'Product Manager' : user.userType === 'Marketing' ? 'Marketing Team' : 'Employee'}
+              {roleDisplay(user.userType)}
             </span>
           </div>
+
+          <form onSubmit={handleSaveName} style={{ width: '100%', marginBottom: '24px', textAlign: 'left' }}>
+            <label htmlFor="profile-name" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>Name</label>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                id="profile-name"
+                className="form-input"
+                value={nameInput}
+                maxLength={100}
+                disabled={savingName}
+                onChange={e => { setNameInput(e.target.value); setNameError(''); setNameSaved(false); }}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <button type="submit" className="btn btn-primary" disabled={savingName || !nameInput.trim() || nameInput.trim() === user.name}>
+                {savingName ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+            {nameError && <div role="alert" style={{ color: 'var(--danger)', fontSize: '0.8rem', marginTop: '6px' }}>{nameError}</div>}
+            {nameSaved && <div role="status" style={{ color: 'var(--success, #16a34a)', fontSize: '0.8rem', marginTop: '6px' }}>Name updated.</div>}
+          </form>
 
           <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '24px', textAlign: 'center' }}>
             This will be your display picture across the system.

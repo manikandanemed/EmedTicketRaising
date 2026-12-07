@@ -53,13 +53,29 @@ export default function MyNotes() {
     setAssignedToUserId('');
   };
 
+  // Notes that were new when this page opened keep their "New" tag while the page is open
+  const [newIds, setNewIds] = useState<Set<number>>(new Set());
+  const seenMarked = React.useRef(false);
+
   const fetchNotes = async (dateStr?: string) => {
     setLoading(true);
     try {
       const res = await api.getPersonalNotes(dateStr);
       if (res.success) {
+        // read isNew BEFORE mark-seen, because mark-seen clears it on the server
+        const fresh = res.data.filter(n => n.isNew).map(n => n.id);
+        if (fresh.length) setNewIds(prev => new Set([...prev, ...fresh]));
         setNotes(res.data);
         setError('');
+        if (!seenMarked.current && !dateStr) {
+          seenMarked.current = true;
+          api.markNotesSeen()
+            .then(r => {
+              if (r.success) window.dispatchEvent(new Event('notes:seen')); // badge to 0 only after the call succeeds
+              else seenMarked.current = false;
+            })
+            .catch(() => { seenMarked.current = false; });
+        }
       } else {
         setError(res.message || 'Failed to fetch notes');
       }
@@ -87,6 +103,7 @@ export default function MyNotes() {
         if (res.success) {
           handleCancelEdit();
           fetchNotes(filterDate || undefined);
+          window.dispatchEvent(new Event('notes:changed'));
           toast.success('Note updated successfully!');
         } else {
           toast.error(res.message || 'Failed to update note');
@@ -100,6 +117,7 @@ export default function MyNotes() {
           setPriority('medium');
           setAssignedToUserId('');
           fetchNotes(filterDate || undefined);
+          window.dispatchEvent(new Event('notes:changed'));
           toast.success('Note saved successfully!');
         } else {
           toast.error(res.message || 'Failed to save note');
@@ -117,6 +135,7 @@ export default function MyNotes() {
       const res = await api.deletePersonalNote(id);
       if (res.success) {
         setNotes(prev => prev.filter(n => n.id !== id));
+        window.dispatchEvent(new Event('notes:changed'));
         toast.success('Note deleted successfully!');
       } else {
         toast.error(res.message || 'Failed to delete note');
@@ -358,6 +377,11 @@ export default function MyNotes() {
                           <span className="badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
                             <User size={12} />
                             Assign To: {note.assignedToUserName}
+                          </span>
+                        )}
+                        {(note.isNew || newIds.has(note.id)) && (
+                          <span className="badge" style={{ fontSize: '0.7rem', fontWeight: 700, background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                            New
                           </span>
                         )}
                         {note.creatorUserName && (

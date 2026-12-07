@@ -243,6 +243,23 @@ export interface PersonalNoteDto {
   assignedToUserName?: string | null;
   creatorUserId: number;
   creatorUserName?: string | null;
+  /** True for a note someone else assigned to me that I have not opened yet. */
+  isNew?: boolean;
+}
+
+export interface MyRequirementDto {
+  id: number;
+  workNumber: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  priority: string;
+  projectId: number;
+  projectName: string;
+  assignedToName?: string | null;
+  dueDate?: string | null;
+  createdAt: string;
+  attachmentUrls?: string | null;
 }
 
 export interface EmployeeWorkItemCountDto {
@@ -326,6 +343,45 @@ export interface EmployeeDashboardResponseDto {
   assignedProjects: EmployeeAssignedProjectDto[];
 }
 
+// PM "Marketing" dashboard (GET /api/dashboard/marketing)
+export interface MarketingDashboardMemberDto {
+  userId: number;
+  name: string;
+  profilePicture?: string | null;
+  onBench: boolean;
+  hotLeads: number;
+  leadsPickedUp: number;
+  closedLeads: number;
+  customersWon: number;
+  emailsSent: number;
+  replies: number;
+  calls: number;
+  lastActivityAt: string | null;
+}
+
+export interface MarketingDashboardDto {
+  teamSize: number;
+  leadsTracked: number;
+  waitingInQueue: number;
+  inProgress: number;
+  closed: number;
+  customersWon: number;
+  archived: number;
+  doNotDisturb: number;
+  emailsSent: number;
+  replies: number;
+  calls: number;
+  replyRate: number; // 0..1
+  byStage: { stage: string; count: number }[];
+  byChannel: { channel: string; count: number }[];
+  byTemperature: { temperature: string; count: number }[];
+  byCampaign: { campaign: string; leads: number; emails: number }[];
+  members: MarketingDashboardMemberDto[];
+  recentActivity: { text: string; at: string }[];
+  from: string | null;
+  to: string | null;
+}
+
 // Request Helper
 export async function request<T>(
   url: string,
@@ -370,7 +426,9 @@ export async function request<T>(
   }
 
   if (!res.ok) {
-    throw new Error(json?.message || json?.Message || `Request failed with status ${res.status}`);
+    const err = new Error(json?.message || json?.Message || `Request failed with status ${res.status}`);
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
   }
 
   if (!json) {
@@ -474,6 +532,19 @@ export const api = {
     if (params.fromDate) q.set('fromDate', params.fromDate);
     if (params.toDate) q.set('toDate', params.toDate);
     return request<AdminDashboardResponseDto>(`/api/Dashboard/admin?${q}`);
+  },
+
+  getMarketingDashboard: (params: { fromDate?: string; toDate?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.fromDate) q.set('fromDate', params.fromDate);
+    if (params.toDate) q.set('toDate', params.toDate);
+    return request<MarketingDashboardDto>(`/api/dashboard/marketing?${q}`);
+  },
+
+  getAdminWorkItemTabs: (projectId?: number) => {
+    const q = new URLSearchParams();
+    if (projectId) q.set('projectId', String(projectId));
+    return request<{ key: string; label: string; count: number }[]>(`/api/Dashboard/admin/workitems/tabs?${q}`);
   },
 
   getAdminWorkItems: (params: { tab?: string; projectId?: number; page?: number; pageSize?: number } = {}) => {
@@ -624,6 +695,12 @@ export const api = {
     request<WorkItemDto>(`/api/project/workitems/${workItemId}/description`, {
       method: 'PUT',
       body: JSON.stringify({ description }),
+    }),
+
+  updateWorkItemLabels: (workItemId: number, labels: string | null) =>
+    request<WorkItemDto>(`/api/project/workitems/${workItemId}/labels`, {
+      method: "PUT",
+      body: JSON.stringify({ labels }),
     }),
 
   addWorkItemAttachment: (workItemId: number, file: File) => {
@@ -874,6 +951,27 @@ export const api = {
   deletePersonalNote: (id: number) =>
     request<string>(`/api/project/personalnotes/${id}`, {
       method: 'DELETE',
+    }),
+
+  getRequirementProjects: () =>
+    request<{ id: number; name: string; projectNumber?: string }[]>('/api/Project/requirements/projects'),
+
+  getMyRequirements: (status?: string, search?: string) => {
+    const q = new URLSearchParams();
+    if (status) q.set('status', status);
+    if (search) q.set('search', search);
+    const s = q.toString();
+    return request<MyRequirementDto[]>(`/api/Project/requirements/mine${s ? `?${s}` : ''}`);
+  },
+
+  getUnreadNoteCount: () => request<number>('/api/Project/personalnotes/unread-count'),
+
+  markNotesSeen: () => request<unknown>('/api/Project/personalnotes/mark-seen', { method: 'POST' }),
+
+  updateName: (name: string) =>
+    request<string>('/api/Auth/update-name', {
+      method: 'PUT',
+      body: JSON.stringify({ name }),
     }),
 
   resetPassword: (currentPassword: string, newPassword: string) =>

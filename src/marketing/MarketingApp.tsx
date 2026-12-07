@@ -7,6 +7,7 @@ import Queue from './Queue';
 import Bench from './Bench';
 import Archive from './Archive';
 import DoNotDisturb from './DoNotDisturb';
+import Requirements from './Requirements';
 import './marketing.css';
 
 /** Routes under /marketing. Only users acting as Marketing get in; everyone else goes back to their home page. */
@@ -21,6 +22,7 @@ export default function MarketingApp() {
           <Route path="queue" element={<Queue />} />
           <Route path="archive" element={<Archive />} />
           <Route path="do-not-disturb" element={<DoNotDisturb />} />
+          <Route path="requirements" element={<Requirements />} />
           <Route path="bench" element={<Bench />} />
           <Route path="bench/:leadId" element={<Bench />} />
           <Route path="*" element={<Navigate to="/marketing/dashboard" replace />} />

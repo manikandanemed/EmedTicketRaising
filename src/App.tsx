@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, Suspense, lazy } from 'react';
+import { roleDisplay } from './services/roles';
+import React,{ createContext, useContext, useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, Navigate, useNavigate, useLocation, BrowserRouter } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -22,6 +23,7 @@ import { toast, ToastMessage } from './services/toast';
 import { UserSession, API_BASE_URL, api } from './services/api';
 import { workspaceEnabled, workspaceNavItems, useProspectNav, WorkspaceNavbarItems, WorkspaceApp, OwnProfile } from './workspace';
 import { MarketingApp } from './marketing';
+import Brand, { BrandIcon } from './components/Brand';
 import { useMarketingNav } from './marketing/nav';
 
 const Login = lazy(() => import('./pages/Login'));
@@ -80,6 +82,32 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
+
+  // Unread assigned-notes badge on "My Notes": on load, every 60 s (like the bell), and after note actions
+  const [unreadNotes, setUnreadNotes] = useState(0);
+  const loggedIn = !!user;
+  useEffect(() => {
+    if (!loggedIn) return;
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const res = await api.getUnreadNoteCount();
+        if (alive && res.success) setUnreadNotes(Number(res.data) || 0);
+      } catch { /* keep the last count */ }
+    };
+    const onChanged = () => { refresh(); };
+    const onSeen = () => { if (alive) setUnreadNotes(0); };
+    refresh();
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
+    window.addEventListener('notes:changed', onChanged);
+    window.addEventListener('notes:seen', onSeen);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('notes:changed', onChanged);
+      window.removeEventListener('notes:seen', onSeen);
+    };
+  }, [loggedIn]);
 
   const prospectNav = useProspectNav(user);
   const marketingNav = useMarketingNav(user);
@@ -148,10 +176,9 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           >
             {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          <span style={{ fontWeight: 800, fontSize: '1.4rem', fontFamily: 'var(--font-display)', display: 'flex', alignItems: 'center' }}>
-            <span style={{ color: '#FBBF24' }}>e</span>
-            <span className="navbar-brand-full" style={{ color: '#fff' }}>Med Ticketing System</span>
-            <span className="navbar-brand-short" style={{ color: '#fff' }}>Med</span>
+          <span style={{ display: 'flex', alignItems: 'center' }}>
+            <span className="navbar-brand-full"><Brand onDark iconSize={34} /></span>
+            <span className="navbar-brand-short"><BrandIcon size={32} /></span>
           </span>
         </div>
 
@@ -198,7 +225,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                     const res = await api.switchRole(targetRole);
                     if (res.success) {
                       updateUser(res.data);
-                      toast.success(`Switched role to ${targetRole === 'ProductManager' ? 'Product Manager' : targetRole === 'Marketing' ? 'Marketing Team' : 'Employee'}`);
+                      toast.success(`Switched role to ${roleDisplay(targetRole)}`);
                       navigate('/');
                     } else {
                       toast.error('Failed to switch role');
@@ -228,7 +255,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                   backgroundPosition: 'right 4px center',
                 }}
               >
-                <option value="Employee" style={{ color: '#1E293B' }}>Employee</option>
+                <option value="Employee" style={{ color: '#1E293B' }}>{roleDisplay('Employee')}</option>
                 <option value="ProductManager" style={{ color: '#1E293B' }}>Product Manager</option>
                 <option value="Marketing" style={{ color: '#1E293B' }}>Marketing Team</option>
               </select>
@@ -242,7 +269,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                 fontWeight: 600,
                 letterSpacing: '0.2px'
               }}>
-                {isPM ? 'Product Manager' : user.userType === 'Marketing' ? 'Marketing Team' : 'Employee'}
+                {roleDisplay(user.userType)}
               </span>
             )}
           </div>
@@ -324,10 +351,26 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
                     <Link
                       to={item.to}
                       className={`nav-link ${isActive ? 'active' : ''}`}
-                      onClick={() => setMobileNavOpen(false)}
+                      state={item.to === '/products' ? { resetProducts: Date.now() } : undefined}
+                      onClick={() => {
+                        setMobileNavOpen(false);
+                        // Sidebar click on Products always returns to the list view
+                        if (item.to === '/products') {
+                          try { sessionStorage.removeItem('selectedProductId'); } catch (_) {}
+                        }
+                      }}
                     >
                       <span className="nav-icon">{item.icon}</span>
                       <span className="nav-label">{item.label}</span>
+                      {item.to === '/notes' && unreadNotes > 0 && (
+                        <span
+                          className="nav-badge"
+                          aria-label={`${unreadNotes} new assigned notes`}
+                          style={{ marginLeft: 'auto', minWidth: 20, height: 20, padding: '0 6px', borderRadius: 10, background: 'var(--danger, #ef4444)', color: '#fff', fontSize: '0.7rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          {unreadNotes > 99 ? '99+' : unreadNotes}
+                        </span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -585,7 +628,7 @@ export default function App() {
           <Layers size={28} color="#fff" />
         </div>
         <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: 500 }}>
-          Loading eMed Ticketing System...
+          Loading emedconnect...
         </span>
       </div>
     );

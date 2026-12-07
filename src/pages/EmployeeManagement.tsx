@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, EmployeeFullDto } from '../services/api';
 import { toast } from '../services/toast';
+import { roleDisplay } from '../services/roles';
 import {
   Users, Mail, Phone, Calendar, UserX, KeyRound,
   CheckCircle, XCircle, Loader2, Search, Shield, Pencil, UserPlus
@@ -249,7 +250,7 @@ export default function EmployeeManagement() {
                       }}>
                         {emp.userType === 'Both' ? 'Both Roles' :
                          emp.userType === 'ProductManager' ? 'Product Manager' :
-                         emp.userType === 'Marketing' ? 'Marketing Team' : 'Employee'}
+                         roleDisplay(emp.userType)}
                       </span>
                     )}
                   </div>
@@ -550,10 +551,10 @@ export default function EmployeeManagement() {
                   style={{ color: 'var(--text-primary)', background: 'var(--bg-card)', cursor: 'pointer' }}
                   required
                 >
-                  <option value="Employee" style={{ color: '#1E293B' }}>Employee</option>
+                  <option value="Employee" style={{ color: '#1E293B' }}>{roleDisplay('Employee')}</option>
                   <option value="ProductManager" style={{ color: '#1E293B' }}>Product Manager</option>
                   <option value="Marketing" style={{ color: '#1E293B' }}>Marketing Team</option>
-                  <option value="Both" style={{ color: '#1E293B' }}>Both (Employee & Product Manager)</option>
+                  <option value="Both" style={{ color: '#1E293B' }}>Both ({roleDisplay('Employee')} & Product Manager)</option>
                 </select>
               </div>
 

@@ -140,7 +140,18 @@ export interface Person {
   id: number;
   name: string;
   role: 'Employee' | 'ProductManager' | 'Marketing' | 'Both';
+  /** Display text from the server, e.g. "Dev & Testing Team". The `role` value stays "Employee". */
+  roleLabel?: string;
   profilePicture?: string | null;
+  /** Role-specific counts for the People card, chosen by the server. Empty or missing = show nothing. */
+  stats?: PersonStat[];
+}
+
+export interface PersonStat {
+  key: string;
+  label: string;
+  value: number;
+  tone?: 'warn' | 'good' | null;
 }
 
 export interface PeopleList {
@@ -273,7 +284,14 @@ export function describeError(e: unknown): string {
 /** The server answers 404 with this text when the feature is off, and 503 when its tables could not be created. */
 export function isUnavailable(e: unknown): boolean {
   const message = e instanceof Error ? e.message : '';
-  return /workspace (features are disabled|is unavailable)/i.test(message);
+  const status = (e as { status?: number } | null)?.status;
+  return status === 503 || /workspace (features are disabled|is unavailable)/i.test(message);
+}
+
+/** A 404 or 503 from /api/workspace/*: the feature is off or its tables are not ready. */
+export function isWorkspaceDown(e: unknown): boolean {
+  const status = (e as { status?: number } | null)?.status;
+  return status === 404 || status === 503 || isUnavailable(e);
 }
 
 // ---------- helpers ----------
@@ -377,7 +395,7 @@ export const wsApi = {
   listNotes: (id: number) => data(request<PersonNote[]>(`/api/employees/${id}/notes`)),
   addNote: (id: number, noteText: string) =>
     data(request<PersonNote>(`/api/employees/${id}/notes`, { method: 'POST', body: JSON.stringify({ noteText }) })),
-  notifications: () => data(request<NotificationList>(`${base}/notifications`)),
+  notifications: (take = 30) => data(request<NotificationList>(`${base}/notifications${query({ take })}`)),
   readAllNotifications: () => data(request<number>(`${base}/notifications/read-all`, { method: 'POST' })),
 
   // shared sheets

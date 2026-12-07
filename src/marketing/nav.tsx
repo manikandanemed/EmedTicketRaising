@@ -48,6 +48,12 @@ export function useMarketingNav(user: { userType: string } | null) {
       label: <>Do Not Disturb {counts.loaded && badge(counts.dnd, 'on the Do Not Disturb list')}</>,
       match: (p: string) => p.startsWith('/marketing/do-not-disturb'),
     },
+    {
+      to: '/marketing/requirements',
+      icon: icon(<><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></>),
+      label: <>Requirements</>,
+      match: (p: string) => p.startsWith('/marketing/requirements'),
+    },
     // the same My Notes and My Profile pages the Employee and Product Manager layouts use
     {
       to: '/notes',

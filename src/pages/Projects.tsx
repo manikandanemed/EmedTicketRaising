@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import { csvFileName } from '../services/exportName';
+import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   api, 
   WorkItemDto, 
@@ -399,7 +400,7 @@ export default function Projects() {
         ? employees.find(e => e.name === workItemAssigneeFilter)?.id
         : undefined;
 
-      const { blob, filename } = await api.exportAdminCsv({
+      const { blob } = await api.exportAdminCsv({
         projectId: selectedProduct.projectId,
         employeeId: assigneeEmployeeId,
         status: workItemStatusFilters.length > 0 ? workItemStatusFilters.join(',') : undefined,
@@ -411,7 +412,7 @@ export default function Projects() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || `teamtrack_${selectedProduct.productNumber}_export.csv`;
+      link.download = csvFileName(selectedProduct.name, selectedProduct.productNumber); // product name + date, not the server's name
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -493,6 +494,18 @@ export default function Projects() {
       if (saved) loadProductDetails(saved);
     } catch (_) {}
   }, [allProducts]);
+
+  // Sidebar "Products" click while already on this page: reset to the list view
+  const navLocation = useLocation();
+  const resetToken = (navLocation.state as any)?.resetProducts;
+  const lastResetRef = React.useRef(resetToken);
+  useEffect(() => {
+    if (resetToken && resetToken !== lastResetRef.current) {
+      lastResetRef.current = resetToken;
+      setSelectedProduct(null);
+      try { sessionStorage.removeItem('selectedProductId'); } catch (_) {}
+    }
+  }, [resetToken]);
 
   useEffect(() => {
     try {
@@ -1941,7 +1954,7 @@ export default function Projects() {
                         border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-md)', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px'
                       }}
                     >
-                      {KANBAN_COLUMNS.map(col => {
+                      {[...KANBAN_COLUMNS, { id: 'future_release', title: 'FUTURE RELEASE' }].map(col => {
                         const checked = workItemStatusFilters.includes(col.id);
                         return (
                           <label key={col.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem' }}>

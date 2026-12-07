@@ -143,16 +143,17 @@ export const PersonProfileDialog: React.FC<{ id: number; mails?: Campaign[]; own
   const counts = countsByPerson(theirs).get(id) ?? NO_MAILS;
   const picture = own ? user?.profilePicture : data?.profilePicture;
   const projects = (data?.projects ?? []).map(p => (typeof p === 'string' ? p : p.name));
+  const showMails = data?.role === 'Marketing'; // campaign-mail counts only mean something for the Marketing team
 
   return (
     <Modal title={own ? 'My profile' : 'Profile'} onClose={onClose} wide>
-      {loading ? <Loading compact /> : error || !data ? <ErrorState compact error={error} onRetry={reload} /> : (
+      {loading ? <Loading compact /> : error || !data ? <ErrorState compact workspaceCall error={error} onRetry={reload} /> : (
         <div className="ws-profile">
           <div className="ws-profile-head">
             <Avatar name={data.name} size={56} picture={picture} />
             <div>
               <h4>{data.name}</h4>
-              <Tag tone="info">{roleLabel(data.role)}</Tag>
+              <Tag tone="info">{roleLabel(data.role, data.roleLabel)}</Tag>
             </div>
           </div>
           {own && <PictureControls />}
@@ -160,9 +161,9 @@ export const PersonProfileDialog: React.FC<{ id: number; mails?: Campaign[]; own
             <dt>Email</dt><dd><a href={`mailto:${data.email}`}>{data.email}</a></dd>
             <dt>Joined</dt><dd>{formatDateTime(data.joinedAt)}</dd>
             <dt>Projects</dt><dd>{projects.length ? projects.join(', ') : 'None'}</dd>
-            {mails.length > 0 && <><dt>Campaign mails</dt><dd><MailCountsLine counts={counts} /></dd></>}
+            {showMails && mails.length > 0 && <><dt>Campaign mails</dt><dd><MailCountsLine counts={counts} /></dd></>}
           </dl>
-          {theirs.length > 0 && (
+          {showMails && theirs.length > 0 && (
             <>
               <h5 className="ws-subhead">Recent mails</h5>
               <ul className="ws-mini-list">

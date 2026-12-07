@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { csvFileName } from '../services/exportName';
+import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
@@ -500,7 +501,7 @@ export default function MyWorks() {
     const project = projects.find((p: any) => p.id === exportProjectId);
     setExportingProject(true);
     try {
-      const { blob, filename } = await api.exportEmployeeCsv({
+      const { blob } = await api.exportEmployeeCsv({
         projectId: Number(exportProjectId),
         status: statusFilters.length > 0 ? statusFilters.join(',') : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
@@ -510,7 +511,7 @@ export default function MyWorks() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || `${project?.projectNumber || 'project'}_export.csv`;
+      link.download = csvFileName(project?.name, project?.projectNumber || 'project');
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -698,7 +699,8 @@ export default function MyWorks() {
                   { id: 'fixed', label: 'FIXED' },
                   { id: 'reopen', label: 'RE-OPEN' },
                   { id: 'testing_completed', label: 'TESTING COMPLETED' },
-                  { id: 'released', label: 'RELEASED' }
+                  { id: 'released', label: 'RELEASED' },
+                  { id: 'future_release', label: 'MOVED TO FUTURE RELEASE' }
                 ].map((item) => {
                   const checked = statusFilters.includes(item.id);
                   return (

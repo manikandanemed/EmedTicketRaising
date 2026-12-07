@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import MarketingDashboard, { useMarketingDashboard, MarketingRange } from './MarketingDashboard';
 import { api, WorkItemDto, AdminDashboardResponseDto, ProjectDto, EmployeeDropdownDto } from '../services/api';
 import {
   Briefcase, CheckSquare, Bug, Users, Loader2,
@@ -41,7 +43,7 @@ function RadialMeter({
   );
 }
 
-export default function Dashboard() {
+function EngineeringDashboard() {
   // Filterable admin summary (projects/employees/date range) — the only
   // dashboard data source for this page; the legacy /api/dashboard is not used.
   const [adminData, setAdminData] = useState<AdminDashboardResponseDto | null>(null);
@@ -56,13 +58,35 @@ export default function Dashboard() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   // Work Items table state (admin) — All / Open / Closed tabs
-  const [workItemsTab, setWorkItemsTab] = useState<'all' | 'open' | 'closed'>('all');
+  const [workItemsTab, setWorkItemsTab] = useState<string>('all');
+  const [workItemTabs, setWorkItemTabs] = useState<{ key: string; label: string; count: number }[]>([]);
+  const [workItemTabsLoading, setWorkItemTabsLoading] = useState(true);
+  const [workItemsError, setWorkItemsError] = useState('');
   const [adminWorkItems, setAdminWorkItems] = useState<WorkItemDto[]>([]);
   const [adminWorkItemsTotalPages, setAdminWorkItemsTotalPages] = useState(1);
   const [adminWorkItemsTotalCount, setAdminWorkItemsTotalCount] = useState(0);
   const [adminWorkItemsPage, setAdminWorkItemsPage] = useState(1);
   const [adminWorkItemsLoading, setAdminWorkItemsLoading] = useState(false);
-  const ADMIN_WORKITEMS_PAGE_SIZE = 10;
+  const ADMIN_WORKITEMS_PAGE_SIZE = 20;
+  const activeTabLabel = workItemTabs.find(t => t.key === workItemsTab)?.label ?? 'this status';
+
+  // Tab badges: refetched on load, on project switch and on Refresh.
+  const fetchWorkItemTabs = async () => {
+    setWorkItemTabsLoading(true);
+    try {
+      const res = await api.getAdminWorkItemTabs(filterProjectId ? Number(filterProjectId) : undefined);
+      if (res.success) {
+        setWorkItemTabs(res.data);
+        // If the selected status no longer exists for this project, fall back to "all".
+        setWorkItemsTab(cur => (res.data.some(t => t.key === cur) ? cur : 'all'));
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch work item tabs:', err);
+    } finally {
+      setWorkItemTabsLoading(false);
+    }
+  };
+  useEffect(() => { fetchWorkItemTabs(); }, [filterProjectId]);
 
   // Fetch admin dashboard summary (KPIs, status counts, employee breakdown)
   const fetchAdminDashboard = async () => {
@@ -111,6 +135,7 @@ export default function Dashboard() {
     try {
       const res = await api.getAdminWorkItems({
         tab: workItemsTab,
+        projectId: filterProjectId ? Number(filterProjectId) : undefined,
         page: adminWorkItemsPage,
         pageSize: ADMIN_WORKITEMS_PAGE_SIZE,
       });
@@ -118,23 +143,21 @@ export default function Dashboard() {
         setAdminWorkItems(res.data.items);
         setAdminWorkItemsTotalPages(res.data.totalPages);
         setAdminWorkItemsTotalCount(res.data.totalCount);
+        setWorkItemsError('');
       }
     } catch (err: any) {
       console.error('Failed to fetch admin work items:', err);
+      setWorkItemsError(err?.message || 'Failed to load work items');
     } finally {
       setAdminWorkItemsLoading(false);
     }
   };
 
   // Reset page when the active tab changes
-  useEffect(() => { setAdminWorkItemsPage(1); }, [workItemsTab]);
+  useEffect(() => { setAdminWorkItemsPage(1); }, [workItemsTab, filterProjectId]);
 
-  // Re-fetch work items when page/tab changes
-  const adminWorkItemsFirstRender = React.useRef(true);
-  useEffect(() => {
-    if (adminWorkItemsFirstRender.current) { adminWorkItemsFirstRender.current = false; fetchAdminWorkItems(); return; }
-    fetchAdminWorkItems();
-  }, [adminWorkItemsPage, workItemsTab]);
+  // Re-fetch work items when page/tab/project changes
+  useEffect(() => { fetchAdminWorkItems(); }, [adminWorkItemsPage, workItemsTab, filterProjectId]);
 
   if (adminLoading && !adminData) {
     return (
@@ -237,7 +260,7 @@ export default function Dashboard() {
               Updated {lastUpdatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
-          <button className="btn btn-secondary" onClick={fetchAdminDashboard} style={{ gap: '8px' }}>
+          <button className="btn btn-secondary" onClick={() => { fetchAdminDashboard(); fetchWorkItemTabs(); fetchAdminWorkItems(); }} style={{ gap: '8px' }}>
             <RefreshCw size={16} />
             Refresh
           </button>
@@ -477,28 +500,40 @@ export default function Dashboard() {
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{adminWorkItemsTotalCount} items</span>
         </div>
 
-        {/* Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
-          <div className="tabs-container">
-            {(['all', 'open', 'closed'] as const).map(tab => (
-              <button
-                key={tab}
-                type="button"
-                className={`tab-btn ${workItemsTab === tab ? 'active' : ''}`}
-                onClick={() => setWorkItemsTab(tab)}
+        {/* Status filter */}
+        <div style={{ display: "flex", alignItems: "flex-end", gap: "12px", marginBottom: "20px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 280, maxWidth: "100%" }}>
+            <label htmlFor="wi-status" style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>Status</label>
+            {workItemTabsLoading && workItemTabs.length === 0 ? (
+              <div className="skeleton" style={{ height: 38, width: "100%" }} />
+            ) : (
+              <select
+                id="wi-status"
+                className="form-select"
+                value={workItemsTab}
+                onChange={(e) => { setWorkItemsTab(e.target.value); setAdminWorkItemsPage(1); }}
+                style={{ height: 38, fontSize: "0.85rem", width: "100%" }}
               >
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </button>
-            ))}
+                {(workItemTabs.length ? workItemTabs : [{ key: "all", label: "All", count: adminWorkItemsTotalCount }]).map(t => (
+                  <option key={t.key} value={t.key}>{t.label} ({t.count})</option>
+                ))}
+              </select>
+            )}
           </div>
-          {adminWorkItemsLoading && <Loader2 size={16} className="spinner" style={{ color: 'var(--primary)' }} />}
+          {adminWorkItemsLoading && <Loader2 size={16} className="spinner" style={{ color: "var(--primary)", marginBottom: 11 }} />}
         </div>
 
         {/* Work Items Table */}
         {adminWorkItems.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            {adminWorkItemsLoading ? 'Loading...' : 'No work items found.'}
-          </div>
+          adminWorkItemsLoading ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton" style={{ height: 38 }} />)}
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '32px', color: workItemsError ? 'var(--danger)' : 'var(--text-muted)', fontSize: '0.9rem' }}>
+              {workItemsError || `No work items in ${activeTabLabel}`}
+            </div>
+          )
         ) : (
           <div className="table-container">
             <table className="custom-table">
@@ -625,6 +660,54 @@ export default function Dashboard() {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * PM dashboard shell: "Projects / Engineering" and "Marketing" are separate views, selected via
+ * ?view=marketing. The Marketing tab is hidden when the API says marketing is disabled (404) or
+ * not permitted (403). This page is only rendered for Product Managers (see App.tsx).
+ */
+export default function Dashboard() {
+  const [params, setParams] = useSearchParams();
+  const [range, setRange] = useState<MarketingRange>({ from: '', to: '' });
+  const marketing = useMarketingDashboard(range);
+
+  const available = marketing.status !== 'unavailable';
+  const view = params.get('view') === 'marketing' && available ? 'marketing' : 'engineering';
+
+  const setView = (v: 'engineering' | 'marketing') => {
+    const next = new URLSearchParams(params);
+    if (v === 'marketing') next.set('view', 'marketing'); else next.delete('view');
+    setParams(next, { replace: true });
+  };
+
+  // A stale ?view=marketing link on a disabled deployment falls back cleanly.
+  useEffect(() => {
+    if (!available && params.get('view') === 'marketing') setView('engineering');
+  }, [available]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      {available && (
+        <div className="dashboard-view-switch">
+          <div className="tabs-container" role="tablist" aria-label="Dashboard view">
+            <button type="button" role="tab" aria-selected={view === 'engineering'}
+              className={`tab-btn ${view === 'engineering' ? 'active' : ''}`} onClick={() => setView('engineering')}>
+              Projects / Engineering
+            </button>
+            <button type="button" role="tab" aria-selected={view === 'marketing'}
+              className={`tab-btn ${view === 'marketing' ? 'active' : ''}`} onClick={() => setView('marketing')}>
+              Marketing
+            </button>
+          </div>
+        </div>
+      )}
+      {view === 'marketing'
+        ? <MarketingDashboard range={range} onRangeChange={setRange} data={marketing.data} status={marketing.status}
+            error={marketing.error} updatedAt={marketing.updatedAt} onReload={marketing.reload} />
+        : <EngineeringDashboard />}
+    </>
   );
 }
 

@@ -1,14 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from '../services/toast';
+import { useDebounce } from '../hooks/useDebounce';
 import { HistoryEntry, LeadDetail, LeadSummary, mk } from './marketingApi';
 import { useLookups } from './lookupsContext';
 import { refreshCounts } from './counts';
 import AddHistory from './AddHistory';
 import { OPEN_STAGES, ago, isClosed, showError, useLoad } from './helpers';
-import { DndBadge, DndDlg, DndIcon, DndNotice, ErrorBox, HistoryItem, ImportedData, Loading, Spinner, StagePill } from './ui';
+import { ConfirmDlg, DndBadge, DndDlg, DndIcon, DndNotice, ErrorBox, HistoryItem, ImportedData, Loading, Spinner, StagePill } from './ui';
 
-type Filter = 'open' | 'closed' | 'all';
+/** Work bench status choices; `value` is what the server's ?status= takes. */
+const STATUS_OPTIONS: { value: string; label: string }[] = [
+  { value: 'open', label: 'Open leads' },
+  { value: 'all', label: 'All' },
+  { value: 'New', label: 'New' },
+  { value: 'Contacted', label: 'Contacted' },
+  { value: 'Replied', label: 'Replied' },
+  { value: 'Interested', label: 'Interested' },
+  { value: 'Closed', label: 'Closed' },
+  { value: 'dnd', label: 'Do Not Disturb' },
+];
 type HistFilter = 'All' | 'Emails' | 'Calls & notes';
 const PAGE_FIRST = 5; // entries shown before "Show more"
 const PAGE_MORE = 20;
@@ -21,8 +32,10 @@ interface Timeline { items: HistoryEntry[]; total: number; hasMore: boolean }
 export default function Bench() {
   const { leadId } = useParams();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<Filter>('open');
-  const list = useLoad<LeadSummary[]>(() => mk.bench(filter), [filter]);
+  const [filter, setFilter] = useState<string>('open');
+  const [searchText, setSearchText] = useState('');
+  const search = useDebounce(searchText.trim(), 300);
+  const list = useLoad<LeadSummary[]>(() => mk.bench(filter, search || undefined), [filter, search]);
   const selectedId = leadId ?? list.data?.[0]?.id ?? null;
 
   const changed = () => { list.reload(); refreshCounts(); };
@@ -34,16 +47,22 @@ export default function Bench() {
       <div className="mk-bench">
         <div>
           <div className="mk-toolbar" style={{ marginBottom: 10 }}>
-            <select aria-label="Show" value={filter} onChange={e => { setFilter(e.target.value as Filter); navigate('/marketing/bench'); }}>
-              <option value="open">Open leads</option>
-              <option value="closed">Closed leads</option>
-              <option value="all">All my leads</option>
+            <select aria-label="Status" value={filter} onChange={e => { setFilter(e.target.value); navigate('/marketing/bench'); }}>
+              {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
+            <input
+              type="search" aria-label="Search leads" placeholder="Search name, company, email or title"
+              value={searchText} onChange={e => setSearchText(e.target.value)} style={{ flex: 1, minWidth: 0 }}
+            />
           </div>
           <div className="mk-benchlist">
-            {list.loading && !list.data ? <Loading /> : list.error && !list.data ? <ErrorBox error={list.error} onRetry={list.reload} /> :
+            {list.loading && !list.data ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> :
               (list.data ?? []).length === 0 ? (
-                <div className="mk-empty mk-panel"><strong>Nothing here yet</strong>Go to the work queue and click a lead to start working on it.</div>
+                search || filter !== 'open' ? (
+                  <div className="mk-empty mk-panel"><strong>No leads found</strong>{search ? `Nothing matches “${search}” in this view.` : filter === 'dnd' ? 'You have no leads on Do Not Disturb.' : 'No leads with this status.'}</div>
+                ) : (
+                  <div className="mk-empty mk-panel"><strong>Nothing here yet</strong>Go to the work queue and click a lead to start working on it.</div>
+                )
               ) : (list.data ?? []).map(l => (
                 <button key={l.id} className="mk-bl-item" aria-current={l.id === selectedId} onClick={() => navigate(`/marketing/bench/${l.id}`)}>
                   <span className="top"><strong>{l.name}{l.isDoNotDisturb && <DndBadge />}</strong><StagePill stage={l.stage} /></span>
@@ -137,6 +156,7 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
   const [scoreText, setScoreText] = useState('');
   const [busy, setBusy] = useState(false);
   const [dndOpen, setDndOpen] = useState(false);
+  const [undndOpen, setUndndOpen] = useState(false);
 
   const leadScore = lead?.score;
   useEffect(() => { if (leadScore !== undefined) setScoreText(String(leadScore)); }, [leadScore]);
@@ -177,6 +197,9 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
           <StagePill stage={lead.stage} large>{closed ? `Closed – ${lead.closeReason ?? ''}` : lead.stage}</StagePill>
           {lead.isMine && !lead.isDoNotDisturb && (
             <button className="mk-btn sm" disabled={busy} title="They will not be emailed again." onClick={() => setDndOpen(true)}><DndIcon />Do not disturb</button>
+          )}
+          {lead.isMine && lead.isDoNotDisturb && (
+            <button className="mk-btn sm primary" disabled={busy} onClick={() => setUndndOpen(true)}>Remove from DND</button>
           )}
         </div>
       </div>
@@ -267,6 +290,24 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
       )}
 
       <AddHistory lead={lead} onSaved={d => { accept(d); onChanged(); }} />
+
+      {undndOpen && (
+        <ConfirmDlg
+          label={`Remove ${lead.name} from Do Not Disturb?`} confirmLabel="Remove from DND" busy={busy}
+          message="They go back to where they were."
+          onCancel={() => setUndndOpen(false)}
+          onConfirm={async () => {
+            setBusy(true);
+            try {
+              const msg = await mk.removeFromDnd(lead.id);
+              toast.success(msg || 'Removed from the Do Not Disturb list.');
+              setUndndOpen(false);
+              onReturned(); // leaves the DND view: refresh list and counts, select none
+            } catch (e) { showError(e); setUndndOpen(false); reload(); onChanged(); }
+            finally { setBusy(false); }
+          }}
+        />
+      )}
 
       {dndOpen && (
         <DndDlg

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import { roleDisplay } from '../services/roles';
+import React,{ useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../App';
+import Brand from '../components/Brand';
 import { api } from '../services/api';
 import { toast } from '../services/toast';
 import {
-  Layers, Shield, User as UserIcon, AlertCircle,
+  Shield, User as UserIcon, AlertCircle,
   Lock, Mail, ArrowRight, Eye, EyeOff
 } from 'lucide-react';
 
@@ -182,16 +184,8 @@ export default function Login() {
       }}>
         {/* Logo */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
-          <div style={{
-            width: '64px', height: '64px',
-            borderRadius: '18px',
-            background: 'linear-gradient(135deg, var(--primary-dark), hsl(185,80%,40%))',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 18px',
-            boxShadow: '0 0 30px var(--primary-glow)',
-            animation: 'float 4s ease-in-out infinite',
-          }}>
-            <Layers size={32} color="#fff" />
+          <div style={{ margin: '0 auto 18px', animation: 'float 4s ease-in-out infinite', display: 'flex', justifyContent: 'center' }}>
+            <Brand iconSize={56} textSize="2rem" />
           </div>
           <h1 style={{
             fontFamily: 'var(--font-display)',
@@ -206,7 +200,7 @@ export default function Login() {
             Welcome back 👋
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Sign in to continue to <strong style={{ color: 'var(--text-secondary)' }}>eMed Ticketing System</strong>
+            Sign in to continue to <strong style={{ color: 'var(--text-secondary)' }}>emedconnect</strong>
           </p>
         </div>
 
@@ -552,7 +546,7 @@ export default function Login() {
                       >
                         {availableRoles.map(role => (
                           <option key={role} value={role} style={{ color: 'var(--text-primary)', background: 'var(--bg-surface)' }}>
-                            {role === 'ProductManager' ? 'Product Manager' : role === 'Marketing' ? 'Marketing Team' : 'Employee'}
+                            {roleDisplay(role)}
                           </option>
                         ))}
                       </select>
@@ -568,7 +562,7 @@ export default function Login() {
                     gap: '6px'
                   }}>
                     <AlertCircle size={14} style={{ color: 'var(--primary)' }} />
-                    <span>Logging in as <strong>{availableRoles[0] === 'ProductManager' ? 'Product Manager' : availableRoles[0] === 'Marketing' ? 'Marketing Team' : 'Employee'}</strong></span>
+                    <span>Logging in as <strong>{roleDisplay(availableRoles[0])}</strong></span>
                   </div>
                 ) : null}
 
