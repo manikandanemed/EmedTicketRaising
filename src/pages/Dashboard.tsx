@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import MarketingDashboard, { useMarketingDashboard, MarketingRange } from './MarketingDashboard';
-import { api, WorkItemDto, AdminDashboardResponseDto, ProjectDto, EmployeeDropdownDto } from '../services/api';
+import { api, WorkItemDto, AdminDashboardResponseDto, ProductDto, EmployeeDropdownDto } from '../services/api';
 import {
   Briefcase, CheckSquare, Bug, Users, Loader2,
   AlertTriangle, RefreshCw, ChevronRight, ChevronLeft,
@@ -49,9 +49,9 @@ function EngineeringDashboard() {
   const [adminData, setAdminData] = useState<AdminDashboardResponseDto | null>(null);
   const [adminLoading, setAdminLoading] = useState(true);
   const [adminError, setAdminError] = useState('');
-  const [projects, setProjects] = useState<ProjectDto[]>([]);
+  const [products, setProducts] = useState<ProductDto[]>([]);
   const [employeesList, setEmployeesList] = useState<EmployeeDropdownDto[]>([]);
-  const [filterProjectId, setFilterProjectId] = useState('');
+  const [filterProductId, setFilterProductId] = useState('');
   const [filterEmployeeId, setFilterEmployeeId] = useState('');
   const [filterFromDate, setFilterFromDate] = useState('');
   const [filterToDate, setFilterToDate] = useState('');
@@ -74,7 +74,7 @@ function EngineeringDashboard() {
   const fetchWorkItemTabs = async () => {
     setWorkItemTabsLoading(true);
     try {
-      const res = await api.getAdminWorkItemTabs(filterProjectId ? Number(filterProjectId) : undefined);
+      const res = await api.getAdminWorkItemTabs(filterProductId ? Number(filterProductId) : undefined);
       if (res.success) {
         setWorkItemTabs(res.data);
         // If the selected status no longer exists for this project, fall back to "all".
@@ -86,14 +86,14 @@ function EngineeringDashboard() {
       setWorkItemTabsLoading(false);
     }
   };
-  useEffect(() => { fetchWorkItemTabs(); }, [filterProjectId]);
+  useEffect(() => { fetchWorkItemTabs(); }, [filterProductId]);
 
   // Fetch admin dashboard summary (KPIs, status counts, employee breakdown)
   const fetchAdminDashboard = async () => {
     setAdminLoading(true);
     try {
       const res = await api.getAdminDashboard({
-        projectId: filterProjectId ? Number(filterProjectId) : undefined,
+        productId: filterProductId ? Number(filterProductId) : undefined,
         employeeId: filterEmployeeId ? Number(filterEmployeeId) : undefined,
         fromDate: filterFromDate || undefined,
         toDate: filterToDate || undefined,
@@ -112,22 +112,22 @@ function EngineeringDashboard() {
     }
   };
 
-  useEffect(() => { fetchAdminDashboard(); }, [filterProjectId, filterEmployeeId, filterFromDate, filterToDate]);
+  useEffect(() => { fetchAdminDashboard(); }, [filterProductId, filterEmployeeId, filterFromDate, filterToDate]);
 
   // Load filter dropdown options once
   useEffect(() => {
-    api.getAllProjects().then(res => { if (res.success) setProjects(res.data); }).catch(() => {});
+    api.getAllProducts().then(res => { if (res.success) setProducts(res.data); }).catch(() => {});
     api.getEmployeesDropdown().then(res => { if (res.success) setEmployeesList(res.data); }).catch(() => {});
   }, []);
 
   const clearFilters = () => {
-    setFilterProjectId('');
+    setFilterProductId('');
     setFilterEmployeeId('');
     setFilterFromDate('');
     setFilterToDate('');
   };
 
-  const hasActiveFilters = !!(filterProjectId || filterEmployeeId || filterFromDate || filterToDate);
+  const hasActiveFilters = !!(filterProductId || filterEmployeeId || filterFromDate || filterToDate);
 
   // Fetch admin work items (paginated, tab-filtered)
   const fetchAdminWorkItems = async () => {
@@ -135,7 +135,7 @@ function EngineeringDashboard() {
     try {
       const res = await api.getAdminWorkItems({
         tab: workItemsTab,
-        projectId: filterProjectId ? Number(filterProjectId) : undefined,
+        productId: filterProductId ? Number(filterProductId) : undefined,
         page: adminWorkItemsPage,
         pageSize: ADMIN_WORKITEMS_PAGE_SIZE,
       });
@@ -154,10 +154,10 @@ function EngineeringDashboard() {
   };
 
   // Reset page when the active tab changes
-  useEffect(() => { setAdminWorkItemsPage(1); }, [workItemsTab, filterProjectId]);
+  useEffect(() => { setAdminWorkItemsPage(1); }, [workItemsTab, filterProductId]);
 
   // Re-fetch work items when page/tab/project changes
-  useEffect(() => { fetchAdminWorkItems(); }, [adminWorkItemsPage, workItemsTab, filterProjectId]);
+  useEffect(() => { fetchAdminWorkItems(); }, [adminWorkItemsPage, workItemsTab, filterProductId]);
 
   if (adminLoading && !adminData) {
     return (
@@ -278,12 +278,12 @@ function EngineeringDashboard() {
           <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Product</label>
           <select
             className="form-select"
-            value={filterProjectId}
-            onChange={(e) => setFilterProjectId(e.target.value)}
+            value={filterProductId}
+            onChange={(e) => setFilterProductId(e.target.value)}
             style={{ height: '38px', fontSize: '0.85rem' }}
           >
             <option value="">All Products</option>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
 
@@ -345,10 +345,10 @@ function EngineeringDashboard() {
       {hasActiveFilters && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '-8px', marginBottom: '20px' }}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Active filters:</span>
-          {filterProjectId && (
+          {filterProductId && (
             <span className="badge badge-assigned" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Project: {projects.find(p => String(p.id) === filterProjectId)?.name || filterProjectId}
-              <X size={12} style={{ cursor: 'pointer' }} onClick={() => setFilterProjectId('')} />
+              Product: {products.find(p => String(p.id) === filterProductId)?.name || filterProductId}
+              <X size={12} style={{ cursor: 'pointer' }} onClick={() => setFilterProductId('')} />
             </span>
           )}
           {filterEmployeeId && (

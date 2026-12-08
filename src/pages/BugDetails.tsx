@@ -260,7 +260,7 @@ export default function BugDetails() {
               )}
               <button
                 className="btn btn-secondary"
-                onClick={() => navigate(`/workitems/${workItem.id}`)}
+                onClick={() => navigate(`/workitems/${workItem.workNumber || workItem.id}`)}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', padding: '7px 14px' }}
               >
                 <ExternalLink size={14} /> Open Full Task Details

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { WORK_LABELS } from '../constants/workLabels';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
@@ -46,11 +47,13 @@ export default function WorkItemDetails() {
   const navigate = useNavigate();
   const { user } = useAuth();
   
-  const workItemId = Number(id);
+  // The URL carries the issue number (e.g. PRJ-014-002); old numeric ids still open and get rewritten to the issue number.
+  const idIsNumeric = /^[0-9]+$/.test(id ?? "");
   const isPM = user?.userType === 'ProductManager';
 
   // Details state
   const [workItem, setWorkItem] = useState<WorkItemDto | null>(null);
+  const workItemId = workItem?.id ?? (idIsNumeric ? Number(id) : 0);
   const isLocked = workItem?.developerBillLock && !isPM;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -130,9 +133,12 @@ export default function WorkItemDetails() {
     setLoading(true);
     setError('');
     try {
-      const res = await api.getWorkItemById(workItemId);
+      const res = idIsNumeric ? await api.getWorkItemById(Number(id)) : await api.getWorkItemByNumber(id ?? '');
+      const wid = res.success ? res.data.id : 0;
       if (res.success) {
         setWorkItem(res.data);
+        // Keep the issue number (not the database id) at the end of the URL.
+        if (res.data.workNumber && res.data.workNumber !== id) navigate(`/workitems/${res.data.workNumber}`, { replace: true });
         setTitleInput(res.data.title || '');
         setDescInput(res.data.description || '');
         try {
@@ -141,12 +147,13 @@ export default function WorkItemDetails() {
         } catch (_) {}
       } else {
         setError(res.message || 'Work Item not found');
+        return;
       }
 
       // Load comments & bugs in parallel
       const [commentsRes, bugsRes] = await Promise.all([
-        api.getCommentsByWorkItem(workItemId),
-        api.getBugsByWorkItem(workItemId)
+        api.getCommentsByWorkItem(wid),
+        api.getBugsByWorkItem(wid)
       ]);
 
       if (commentsRes.success) setComments(commentsRes.data);
@@ -154,7 +161,7 @@ export default function WorkItemDetails() {
 
       // Load activity log
       try {
-        const activityRes = await api.getWorkItemActivity(workItemId);
+        const activityRes = await api.getWorkItemActivity(wid);
         if (activityRes.success) setActivityLog(activityRes.data);
       } catch (_) {}
 
@@ -168,10 +175,11 @@ export default function WorkItemDetails() {
   };
 
   useEffect(() => {
-    if (workItemId) {
+    // After the URL is rewritten from id to issue number the item is already loaded: don't reload it.
+    if (id && !(workItem && workItem.workNumber === id)) {
       loadData();
     }
-  }, [workItemId]);
+  }, [id]);
 
   useEffect(() => {
     if (workItem && workItem.dueDate) {
@@ -1033,18 +1041,21 @@ export default function WorkItemDetails() {
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="wi-labels">Labels</label>
               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <input
+                <select
                   id="wi-labels"
-                  type="text"
-                  className="form-input"
+                  className="form-select"
                   value={labelsInput}
-                  maxLength={200}
-                  placeholder="e.g. Webapp"
                   onChange={(e) => setLabelsInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") handleLabelsUpdate(); }}
                   disabled={updatingLabels || isLocked}
                   style={{ flex: 1, minWidth: 0 }}
-                />
+                >
+                  <option value="">-- Select Label --</option>
+                  {/* keep a pre-existing legacy value selectable so it is not shown as blank */}
+                  {labelsInput && !(WORK_LABELS as readonly string[]).includes(labelsInput) && (
+                    <option value={labelsInput}>{labelsInput}</option>
+                  )}
+                  {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
+                </select>
                 <button
                   type="button"
                   className="btn btn-primary"

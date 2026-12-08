@@ -525,9 +525,10 @@ export const api = {
   // Dashboard
   getDashboard: () => request<DashboardResponseDto>('/api/dashboard'),
 
-  getAdminDashboard: (params: { projectId?: number; employeeId?: number; fromDate?: string; toDate?: string } = {}) => {
+  getAdminDashboard: (params: { productId?: number; projectId?: number; employeeId?: number; fromDate?: string; toDate?: string } = {}) => {
     const q = new URLSearchParams();
     if (params.projectId) q.set('projectId', String(params.projectId));
+    if (params.productId) q.set('productId', String(params.productId));
     if (params.employeeId) q.set('employeeId', String(params.employeeId));
     if (params.fromDate) q.set('fromDate', params.fromDate);
     if (params.toDate) q.set('toDate', params.toDate);
@@ -541,16 +542,16 @@ export const api = {
     return request<MarketingDashboardDto>(`/api/dashboard/marketing?${q}`);
   },
 
-  getAdminWorkItemTabs: (projectId?: number) => {
+  getAdminWorkItemTabs: (productId?: number) => {
     const q = new URLSearchParams();
-    if (projectId) q.set('projectId', String(projectId));
+    if (productId) q.set('productId', String(productId));
     return request<{ key: string; label: string; count: number }[]>(`/api/Dashboard/admin/workitems/tabs?${q}`);
   },
 
-  getAdminWorkItems: (params: { tab?: string; projectId?: number; page?: number; pageSize?: number } = {}) => {
+  getAdminWorkItems: (params: { tab?: string; productId?: number; page?: number; pageSize?: number } = {}) => {
     const q = new URLSearchParams();
     if (params.tab) q.set('tab', params.tab);
-    if (params.projectId) q.set('projectId', String(params.projectId));
+    if (params.productId) q.set('productId', String(params.productId));
     if (params.page) q.set('page', String(params.page));
     if (params.pageSize) q.set('pageSize', String(params.pageSize));
     return request<PagedResult<WorkItemDto>>(`/api/Dashboard/admin/workitems?${q}`);
@@ -656,6 +657,9 @@ export const api = {
     if (params.priority) q.set('priority', params.priority);
     return request<PagedResult<WorkItemDto>>(`/api/project/workitems/myworks/paged?${q}`);
   },
+
+  getWorkItemByNumber: (workNumber: string) =>
+    request<WorkItemDto>(`/api/project/workitems/by-number/${encodeURIComponent(workNumber)}`),
 
   getWorkItemById: (workItemId: number) =>
     request<WorkItemDto>(`/api/project/workitems/${workItemId}`),

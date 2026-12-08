@@ -410,7 +410,7 @@ export default function EmployeeDashboard() {
                     <tr key={item.id}>
                       <td 
                         style={{ fontWeight: 700, color: 'var(--primary)', fontSize: '0.82rem', cursor: 'pointer', textDecoration: 'underline' }}
-                        onClick={() => navigate(`/workitems/${item.id}`)}
+                        onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                         title="Click to view details"
                       >
                         {item.workNumber}

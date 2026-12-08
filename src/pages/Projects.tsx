@@ -1,4 +1,5 @@
 import { csvFileName } from '../services/exportName';
+import { WORK_LABELS } from '../constants/workLabels';
 import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -92,7 +93,17 @@ export default function Projects() {
 
   // Export Columns state
   const [exportColumnsOptions, setExportColumnsOptions] = useState<string[]>([]);
-  const [selectedExportColumns, setSelectedExportColumns] = useState<string[]>([]);
+  // Remembered across visits: the chosen export columns persist until the user changes them
+  const EXPORT_COLUMNS_KEY = 'workItemExportColumns';
+  const [selectedExportColumns, setSelectedExportColumns] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(EXPORT_COLUMNS_KEY) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    localStorage.setItem(EXPORT_COLUMNS_KEY, JSON.stringify(selectedExportColumns));
+  }, [selectedExportColumns]);
   const [exportColumnsDropdownOpen, setExportColumnsDropdownOpen] = useState(false);
 
   // Global dropdown data
@@ -1676,7 +1687,7 @@ export default function Projects() {
                         cursor: 'pointer',
                         padding: '6px 12px',
                         fontSize: '0.85rem',
-                        background: selectedModuleId === m.id ? 'var(--primary)' : '#ffffff',
+                        background: selectedModuleId === m.id ? 'var(--primary)' : 'var(--bg-input)',
                         color: selectedModuleId === m.id ? '#ffffff' : 'var(--text-primary)',
                         border: selectedModuleId === m.id ? '1px solid var(--primary)' : '1px solid var(--border-soft)'
                       }}
@@ -1736,7 +1747,7 @@ export default function Projects() {
                         cursor: 'pointer',
                         padding: '6px 12px',
                         fontSize: '0.85rem',
-                        background: selectedClientId === c.id ? '#0ea5e9' : '#ffffff',
+                        background: selectedClientId === c.id ? '#0ea5e9' : 'var(--bg-input)',
                         color: selectedClientId === c.id ? '#ffffff' : 'var(--text-primary)',
                         border: selectedClientId === c.id ? '1px solid #0ea5e9' : '1px solid var(--border-soft)'
                       }}
@@ -1781,7 +1792,7 @@ export default function Projects() {
                           cursor: 'pointer',
                           padding: '4px 10px',
                           fontSize: '0.78rem',
-                          background: selectedClientModuleId === 'all' ? '#0284c7' : '#ffffff',
+                          background: selectedClientModuleId === 'all' ? '#0284c7' : 'var(--bg-input)',
                           color: selectedClientModuleId === 'all' ? '#ffffff' : '#0369a1',
                           border: '1px solid rgba(14, 165, 233, 0.3)'
                         }}
@@ -1798,7 +1809,7 @@ export default function Projects() {
                             cursor: 'pointer',
                             padding: '4px 10px',
                             fontSize: '0.78rem',
-                            background: selectedClientModuleId === cm.id ? '#0284c7' : '#ffffff',
+                            background: selectedClientModuleId === cm.id ? '#0284c7' : 'var(--bg-input)',
                             color: selectedClientModuleId === cm.id ? '#ffffff' : '#0369a1',
                             border: selectedClientModuleId === cm.id ? '1px solid #0284c7' : '1px solid rgba(14, 165, 233, 0.3)'
                           }}
@@ -1827,21 +1838,19 @@ export default function Projects() {
               </p>
             </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-              {/* Export columns picker */}
-              <div style={{ position: 'relative', width: '170px' }}>
+              {/* Export CSV: click opens the column picker; selection is remembered; Download exports */}
+              <div style={{ position: 'relative' }}>
                 <button
                   type="button"
-                  className="form-select"
+                  className="btn btn-secondary"
                   onClick={() => setExportColumnsDropdownOpen(!exportColumnsDropdownOpen)}
-                  style={{
-                    width: '170px', textAlign: 'left', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap',
-                    background: '#F8FAFC', border: '1px solid var(--border-soft)', color: 'var(--text-primary)',
-                    height: '38px', padding: '0 30px 0 12px', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontSize: '0.9rem'
-                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                 >
-                  {selectedExportColumns.length === 0
-                    ? 'All Columns'
-                    : `${selectedExportColumns.length} Column${selectedExportColumns.length > 1 ? 's' : ''}`}
+                  <Download size={16} />
+                  Export CSV
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    ({selectedExportColumns.length === 0 ? 'All' : selectedExportColumns.length})
+                  </span>
                 </button>
 
                 {exportColumnsDropdownOpen && (
@@ -1850,11 +1859,14 @@ export default function Projects() {
                     <div
                       className="glass-panel"
                       style={{
-                        position: 'absolute', top: '42px', left: 0, right: 0, zIndex: 999, background: '#FFFFFF',
+                        position: 'absolute', top: '44px', right: 0, width: '240px', zIndex: 999, background: 'var(--bg-input)',
                         border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
-                        padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto'
+                        padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto'
                       }}
                     >
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                        Choose columns to export (none selected = all)
+                      </div>
                       {exportColumnsOptions.map((col) => {
                         const checked = selectedExportColumns.includes(col);
                         return (
@@ -1871,17 +1883,21 @@ export default function Projects() {
                       })}
                       <div style={{ borderTop: '1px solid var(--border-soft)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between' }}>
                         <button type="button" onClick={() => setSelectedExportColumns([])} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}>Clear All</button>
-                        <button type="button" onClick={() => setExportColumnsDropdownOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 700 }}>Apply</button>
+                        <button type="button" onClick={() => setSelectedExportColumns([...exportColumnsOptions])} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}>Select All</button>
                       </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => { setExportColumnsDropdownOpen(false); handleExportWorkItemsCSV(); }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                      >
+                        <Download size={14} /> Download
+                      </button>
                     </div>
                   </>
                 )}
               </div>
-              <button className="btn btn-secondary" onClick={handleExportWorkItemsCSV} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Download size={16} />
-                Export CSV
-              </button>
-              <div className="glass-panel" style={{ display: 'flex', padding: '4px', gap: '4px', borderRadius: 'var(--radius-sm)', background: '#F1F5F9' }}>
+              <div className="glass-panel" style={{ display: 'flex', padding: '4px', gap: '4px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-hover)' }}>
                 <button 
                   className={`btn ${viewMode === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setViewMode('grid')}
@@ -1921,7 +1937,7 @@ export default function Projects() {
                 className="form-select"
                 value={workItemAssigneeFilter}
                 onChange={(e) => setWorkItemAssigneeFilter(e.target.value)}
-                style={{ width: '180px', background: '#F8FAFC', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)' }}
+                style={{ width: '180px', background: 'var(--bg-input)', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)' }}
               >
                 <option value="all">All Employees</option>
                 <option value="unassigned">Unassigned</option>
@@ -1938,7 +1954,7 @@ export default function Projects() {
                   onClick={() => setWorkItemStatusDropdownOpen(!workItemStatusDropdownOpen)}
                   style={{
                     width: '180px', textAlign: 'left', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap',
-                    background: '#F8FAFC', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)'
+                    background: 'var(--bg-input)', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)'
                   }}
                 >
                   {workItemStatusFilters.length === 0 ? 'All Statuses' : `${workItemStatusFilters.length} Statuses`}
@@ -1950,7 +1966,7 @@ export default function Projects() {
                     <div
                       className="glass-panel"
                       style={{
-                        position: 'absolute', top: '42px', left: 0, right: 0, zIndex: 999, background: '#FFFFFF',
+                        position: 'absolute', top: '42px', left: 0, right: 0, zIndex: 999, background: 'var(--bg-input)',
                         border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-md)', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px'
                       }}
                     >
@@ -2055,12 +2071,12 @@ export default function Projects() {
                           key={item.id}
                           draggable
                           onDragStart={(e) => handleDragStart(e, item.id)}
-                          onClick={() => navigate(`/workitems/${item.id}`)}
+                          onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                           className="glass-panel"
                           style={{
                             padding: '14px',
                             cursor: 'grab',
-                            background: '#FFFFFF',
+                            background: 'var(--bg-input)',
                             boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
                             borderRadius: '8px',
                             border: '1px solid var(--border-soft)'
@@ -2140,10 +2156,10 @@ export default function Projects() {
                   <tbody>
                     {workItems.map(item => (
                       <tr key={item.id}>
-                        <td onClick={() => navigate(`/workitems/${item.id}`)} style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--primary)' }}>
+                        <td onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)} style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--primary)' }}>
                           {item.workNumber}
                         </td>
-                        <td onClick={() => navigate(`/workitems/${item.id}`)} style={{ cursor: 'pointer', fontWeight: 600, maxWidth: '280px' }}>
+                        <td onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)} style={{ cursor: 'pointer', fontWeight: 600, maxWidth: '280px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <span>{item.title}</span>
                             {renderEpicBadge(item)}
@@ -2477,13 +2493,13 @@ export default function Projects() {
           ===================================================================== */}
       {showCreateFunctional && createPortal(
         <div className="modal-overlay">
-          <div className="modal-content glass-panel" style={{ maxWidth: '850px', width: '95%', maxHeight: '92vh', overflowY: 'auto', padding: '28px', background: '#FFFFFF', borderRadius: '12px' }}>
+          <div className="modal-content glass-panel" style={{ maxWidth: '850px', width: '95%', maxHeight: '92vh', overflowY: 'auto', padding: '28px', background: 'var(--bg-input)', borderRadius: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
                 <h2 style={{ margin: '0 0 4px 0', fontWeight: 800, fontSize: '1.3rem', color: 'var(--primary)' }}>Create Work Item</h2>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>Product-first hierarchy ticket creation</p>
               </div>
-              <button type="button" onClick={() => setShowCreateFunctional(false)} style={{ background: '#F8FAFC', border: '1px solid var(--border-medium)', borderRadius: '4px', padding: '4px', cursor: 'pointer' }}>
+              <button type="button" onClick={() => setShowCreateFunctional(false)} style={{ background: 'var(--bg-input)', border: '1px solid var(--border-medium)', borderRadius: '4px', padding: '4px', cursor: 'pointer' }}>
                 <X size={16} />
               </button>
             </div>
@@ -2508,7 +2524,7 @@ export default function Projects() {
               </div>
 
               {/* Branch Selector: Structure A (Module) vs Structure B (Client) */}
-              <div className="form-group" style={{ background: '#F8FAFC', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
+              <div className="form-group" style={{ background: 'var(--bg-input)', padding: '14px', borderRadius: '8px', border: '1px solid var(--border-soft)' }}>
                 <label style={{ fontWeight: 700, marginBottom: '8px', display: 'block' }}>Branch Structure Hierarchy <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: createPath === 'internal' ? 700 : 500 }}>
@@ -2644,6 +2660,20 @@ export default function Projects() {
                     )}
                   </select>
                 </div>
+              </div>
+
+              {/* Label */}
+              <div className="form-group">
+                <label htmlFor="funcLabels">Label</label>
+                <select
+                  id="funcLabels"
+                  className="form-select"
+                  value={functionalLabel}
+                  onChange={(e) => setFunctionalLabel(e.target.value)}
+                >
+                  <option value="">-- Select Label --</option>
+                  {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
+                </select>
               </div>
 
               {/* Parent Selector */}
@@ -2885,7 +2915,7 @@ export default function Projects() {
             {/* TAB: PRODUCTS */}
             {hierarchyTab === 'products' && (
               <div>
-                <form onSubmit={handleCreateProduct} style={{ background: '#F8FAFC', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: 0 }}>
+                <form onSubmit={handleCreateProduct} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: 0 }}>
                   <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Product</h4>
                   <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                     <div className="form-group" style={{ marginBottom: 0 }}>
@@ -2945,7 +2975,7 @@ export default function Projects() {
 
                 {hierarchySelectedProductIdForModule && (
                   <>
-                    <form onSubmit={handleCreateModuleInHierarchy} style={{ background: '#F8FAFC', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
+                    <form onSubmit={handleCreateModuleInHierarchy} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
                       <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Module</h4>
                       <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
@@ -3015,7 +3045,7 @@ export default function Projects() {
             {/* TAB: CLIENTS */}
             {hierarchyTab === 'clients' && (
               <div>
-                <form onSubmit={handleCreateClientInHierarchy} style={{ background: '#F8FAFC', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
+                <form onSubmit={handleCreateClientInHierarchy} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
                   <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Client</h4>
                   <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                     <div className="form-group" style={{ marginBottom: 0 }}>
@@ -3146,7 +3176,7 @@ export default function Projects() {
 
                 {hierarchySelectedClientIdForClientModule && (
                   <>
-                    <form onSubmit={handleCreateClientModuleInHierarchy} style={{ background: '#F8FAFC', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
+                    <form onSubmit={handleCreateClientModuleInHierarchy} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
                       <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Client Module</h4>
                       <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
@@ -3448,7 +3478,7 @@ export default function Projects() {
                     {editTaskAttachmentUrls.map((url, idx) => {
                       const fileName = url.substring(url.lastIndexOf('/') + 1);
                       return (
-                        <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#F1F5F9', border: '1px solid var(--border-soft)', padding: '4px 8px', borderRadius: '6px', fontSize: '0.8rem' }}>
+                        <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)', padding: '4px 8px', borderRadius: '6px', fontSize: '0.8rem' }}>
                           <span style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>
                           <button
                             type="button"
@@ -3539,7 +3569,7 @@ export default function Projects() {
             onClick={e => e.stopPropagation()}
             style={{
               width: '92%', maxWidth: '400px',
-              background: '#FFFFFF',
+              background: 'var(--bg-input)',
               border: '1px solid var(--border-soft)',
               borderRadius: '16px',
               padding: '24px',

@@ -1,4 +1,5 @@
 import { csvFileName } from '../services/exportName';
+import { WORK_LABELS } from '../constants/workLabels';
 import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -884,7 +885,7 @@ export default function MyWorks() {
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                               {renderWorkTypeIcon(item.workType)}
                               <a
-                                onClick={() => navigate(`/workitems/${item.id}`)}
+                                onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                                 style={{
                                   color: 'var(--primary)',
                                   fontWeight: 700,
@@ -992,7 +993,7 @@ export default function MyWorks() {
                               <button
                                 type="button"
                                 className="btn btn-secondary"
-                                onClick={() => navigate(`/workitems/${item.id}`)}
+                                onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                                 style={{ padding: '4px 8px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                 title="View details"
                               >
@@ -1101,7 +1102,7 @@ export default function MyWorks() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             {renderWorkTypeIcon(item.workType)}
                             <a
-                              onClick={() => navigate(`/workitems/${item.id}`)}
+                              onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                               style={{
                                   color: 'var(--primary)',
                                   fontWeight: 700,
@@ -1667,10 +1668,8 @@ export default function MyWorks() {
                     value={functionalLabel}
                     onChange={(e) => setFunctionalLabel(e.target.value)}
                   >
-                    <option value="">Select label</option>
-                    <option value="mobileapp">Mobile App</option>
-                    <option value="webapp">Web App</option>
-                    <option value="mobileapp/webapp">Mobile,Web App</option>
+                    <option value="">-- Select Label --</option>
+                    {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
 
