@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
-import { HistoryEntry, LeadDetail, LeadSummary, mk } from './marketingApi';
+import { HistoryEntry, LeadDetail, LeadSummary, SAVED_STAGE, mk } from './marketingApi';
 import { useLookups } from './lookupsContext';
-import { refreshCounts } from './counts';
+import { bumpSaved, refreshCounts } from './counts';
 import AddHistory from './AddHistory';
-import { OPEN_STAGES, ago, isClosed, showError, useLoad } from './helpers';
-import { ConfirmDlg, DndBadge, DndDlg, DndIcon, DndNotice, ErrorBox, HistoryItem, ImportedData, Loading, Spinner, StagePill } from './ui';
+import { ago, isClosed, showError, useLoad } from './helpers';
+import { ConfirmDlg, DndBadge, DndDlg, DndIcon, DndNotice, ErrorBox, HistoryItem, ImportedData, Loading, SaveToDbDlg, Spinner, StagePill } from './ui';
 
 /** Work bench status choices; `value` is what the server's ?status= takes. */
 const STATUS_OPTIONS: { value: string; label: string }[] = [
@@ -17,7 +17,6 @@ const STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'Contacted', label: 'Contacted' },
   { value: 'Replied', label: 'Replied' },
   { value: 'Interested', label: 'Interested' },
-  { value: 'Closed', label: 'Closed' },
   { value: 'dnd', label: 'Do Not Disturb' },
 ];
 type HistFilter = 'All' | 'Emails' | 'Calls & notes';
@@ -35,15 +34,40 @@ export default function Bench() {
   const [filter, setFilter] = useState<string>('open');
   const [searchText, setSearchText] = useState('');
   const search = useDebounce(searchText.trim(), 300);
+  const [saveTarget, setSaveTarget] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
   const list = useLoad<LeadSummary[]>(() => mk.bench(filter, search || undefined), [filter, search]);
   const selectedId = leadId ?? list.data?.[0]?.id ?? null;
 
   const changed = () => { list.reload(); refreshCounts(); };
 
+  const saveToDb = async (reason: string) => {
+    const id = saveTarget;
+    if (!id || saving) return;
+    setSaving(true);
+    try {
+      await mk.saveToDb(id, reason);
+      bumpSaved(1);
+      toast.success('Saved to the database.');
+      setSavedNotice(true);
+      if (id === selectedId) navigate('/marketing/bench'); // closes the detail panel
+    } catch (e) {
+      showError(e); // 409 already saved / closed / on DND, 403 not on your bench
+    } finally { setSaving(false); setSaveTarget(null); changed(); }
+  };
+
   return (
     <>
       <h1>Work bench</h1>
       <p className="mk-sub">Leads you’re tracking. Log every email, reply and call so the full history stays in one place.</p>
+      {savedNotice && (
+        <div className="mk-qhint" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Saved to the database.</span>
+          <Link className="mk-btn sm primary" to="/marketing/database">View Database</Link>
+          <button className="mk-btn sm" onClick={() => setSavedNotice(false)}>Dismiss</button>
+        </div>
+      )}
       <div className="mk-bench">
         <div>
           <div className="mk-toolbar" style={{ marginBottom: 10 }}>
@@ -59,32 +83,38 @@ export default function Bench() {
             {list.loading && !list.data ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> :
               (list.data ?? []).length === 0 ? (
                 search || filter !== 'open' ? (
-                  <div className="mk-empty mk-panel"><strong>No leads found</strong>{search ? `Nothing matches “${search}” in this view.` : filter === 'dnd' ? 'You have no leads on Do Not Disturb.' : 'No leads with this status.'}</div>
+                  <div className="mk-empty mk-panel"><strong>No leads found</strong>{search ? `Nothing matches “${search}” in this view.`  : filter === 'dnd' ? 'You have no leads on Do Not Disturb.' : 'No leads with this status.'}</div>
                 ) : (
                   <div className="mk-empty mk-panel"><strong>Nothing here yet</strong>Go to the work queue and click a lead to start working on it.</div>
                 )
               ) : (list.data ?? []).map(l => (
-                <button key={l.id} className="mk-bl-item" aria-current={l.id === selectedId} onClick={() => navigate(`/marketing/bench/${l.id}`)}>
+                <div key={l.id}>
+                <button className="mk-bl-item" aria-current={l.id === selectedId} onClick={() => navigate(`/marketing/bench/${l.id}`)}>
                   <span className="top"><strong>{l.name}{l.isDoNotDisturb && <DndBadge />}</strong><StagePill stage={l.stage} /></span>
                   <span className="meta">{l.company || l.email}</span>
                   <span className="meta">{l.emailsSent} email{l.emailsSent === 1 ? '' : 's'}, {l.lastContactAt ? `last contact ${ago(l.lastContactAt)} ago` : 'not contacted yet'}</span>
                 </button>
+                {l.stage !== SAVED_STAGE && !l.isDoNotDisturb && l.isMine && (
+                  <button className="mk-btn sm" style={{ margin: '4px 0 8px 12px' }} onClick={() => setSaveTarget(l.id)}>Save to Database</button>
+                )}
+                </div>
               ))}
           </div>
         </div>
         <div className="mk-panel" id="b-detail">
           {selectedId ? (
-            <LeadPanel key={selectedId} id={selectedId} onChanged={changed} onReturned={() => { changed(); navigate('/marketing/bench'); }} />
+            <LeadPanel key={selectedId} id={selectedId} onSaveToDb={() => setSaveTarget(selectedId)} onChanged={changed} onReturned={() => { changed(); navigate('/marketing/bench'); }} />
           ) : list.loading ? <Loading /> : (
             <div className="mk-empty"><strong>No lead selected</strong>Your leads show up on the left.<br /><br /><Link className="mk-btn primary" to="/marketing/queue">Go to work queue</Link></div>
           )}
         </div>
       </div>
+      {saveTarget && <SaveToDbDlg busy={saving} onConfirm={saveToDb} onCancel={() => setSaveTarget(null)} />}
     </>
   );
 }
 
-const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () => void }> = ({ id, onChanged, onReturned }) => {
+const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () => void; onSaveToDb: () => void }> = ({ id, onChanged, onReturned, onSaveToDb }) => {
   const lookups = useLookups();
   const { data: lead, error, loading, reload, setData } = useLoad<LeadDetail>(() => mk.lead(id, PAGE_FIRST), [id]);
   const [histFilter, setHistFilter] = useState<HistFilter>('All');
@@ -151,8 +181,6 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
     setLoadingMore(false); setTimelineError(null);
     setTimeline({ items: all.slice(0, PAGE_FIRST), total: all.length, hasMore: all.length > PAGE_FIRST });
   };
-  const [closing, setClosing] = useState(false);
-  const [reason, setReason] = useState(lookups.closeReasons[0] ?? '');
   const [scoreText, setScoreText] = useState('');
   const [busy, setBusy] = useState(false);
   const [dndOpen, setDndOpen] = useState(false);
@@ -165,6 +193,7 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
   if (error || !lead) return <ErrorBox error={error} onRetry={reload} />;
 
   const closed = isClosed(lead.stage);
+  const savedLead = lead.stage === SAVED_STAGE;
 
   const apply = async (run: () => Promise<LeadDetail>, message: string) => {
     if (busy) return;
@@ -194,7 +223,10 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
         <div><h2>{lead.name}</h2><div style={{ color: 'var(--mk-muted)' }}>{[lead.title, lead.company].filter(Boolean).join(', ') || 'No company'}</div></div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {lead.isDoNotDisturb && <DndBadge large />}
-          <StagePill stage={lead.stage} large>{closed ? `Closed – ${lead.closeReason ?? ''}` : lead.stage}</StagePill>
+          <StagePill stage={lead.stage} large>{lead.stage}</StagePill>
+          {!savedLead && !closed && (
+            <button className="mk-btn sm" disabled={busy} onClick={onSaveToDb}>Save to Database</button>
+          )}
           {lead.isMine && !lead.isDoNotDisturb && (
             <button className="mk-btn sm" disabled={busy} title="They will not be emailed again." onClick={() => setDndOpen(true)}><DndIcon />Do not disturb</button>
           )}
@@ -254,40 +286,23 @@ const LeadPanel: React.FC<{ id: string; onChanged: () => void; onReturned: () =>
 
       <h2><label htmlFor="bd-stage">Status</label></h2>
       <select
-        id="bd-stage" className="mk-status-select" value={closed ? 'Closed' : lead.stage} disabled={busy}
-        onChange={e => { const s = e.target.value; if (s !== lead.stage) apply(() => mk.setStage(lead.id, s), `Moved to ${s}`); }}
+        id="bd-stage" className="mk-status-select" value={lead.stage} disabled={busy}
+        onChange={e => { const s = e.target.value; if (s === SAVED_STAGE && !savedLead) { onSaveToDb(); return; } if (s !== lead.stage) apply(() => mk.setStage(lead.id, s), `Moved to ${s}`); }}
       >
-        {closed && <option value="Closed" disabled>Closed – {lead.closeReason}</option>}
-        {OPEN_STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+        {closed && <option value={lead.stage} disabled>{lead.stage}</option>}
+        {lookups.openStages.map(s => <option key={s} value={s}>{s}</option>)}
       </select>
 
       <div className="mk-actions">
-        {closed ? (
-          <button className="mk-btn" disabled={busy} onClick={() => apply(() => mk.setStage(lead.id, 'Contacted'), 'Lead reopened')}>Reopen lead</button>
-        ) : (
-          <>
-            <button className="mk-btn" disabled={busy} onClick={() => setClosing(true)}>Close lead</button>
-            <button
-              className="mk-btn" disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try { await mk.returnLead(lead.id); toast.success(`${lead.name} is back in the queue`); onReturned(); }
-                catch (e) { showError(e); reload(); } finally { setBusy(false); }
-              }}
-            >Return to queue</button>
-          </>
-        )}
+        {!savedLead && <button
+          className="mk-btn" disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try { await mk.returnLead(lead.id); toast.success(`${lead.name} is back in the queue`); onReturned(); }
+            catch (e) { showError(e); reload(); } finally { setBusy(false); }
+          }}
+        >Return to queue</button>}
       </div>
-      {closing && !closed && (
-        <div className="mk-handoff open">
-          <label htmlFor="cl-reason">Reason</label>
-          <select id="cl-reason" autoFocus value={reason} onChange={e => setReason(e.target.value)}>
-            {lookups.closeReasons.map(r => <option key={r}>{r}</option>)}
-          </select>
-          <button className="mk-btn primary sm" disabled={busy} onClick={async () => { await apply(() => mk.close(lead.id, reason), `${lead.name} closed`); setClosing(false); }}>Close lead</button>
-          <button className="mk-btn sm" onClick={() => setClosing(false)}>Cancel</button>
-        </div>
-      )}
 
       <AddHistory lead={lead} onSaved={d => { accept(d); onChanged(); }} />
 

@@ -49,6 +49,12 @@ export function useMarketingNav(user: { userType: string } | null) {
       match: (p: string) => p.startsWith('/marketing/do-not-disturb'),
     },
     {
+      to: '/marketing/database',
+      icon: icon(<><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" /></>),
+      label: <>Database {counts.loaded && badge(counts.saved, 'saved to the database')}</>,
+      match: (p: string) => p.startsWith('/marketing/database'),
+    },
+    {
       to: '/marketing/requirements',
       icon: icon(<><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></>),
       label: <>Requirements</>,

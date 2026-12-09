@@ -57,7 +57,12 @@
 .mk .st-Contacted { background: var(--mk-violet-soft); color: var(--mk-violet); }
 .mk .st-Replied { background: var(--mk-amber-soft); color: var(--mk-amber); }
 .mk .st-Interested { background: var(--mk-teal-soft); color: var(--mk-teal); }
-.mk .st-Closed { background: var(--mk-surface-2); color: var(--mk-muted); border: 1px solid var(--mk-line); }
+.mk .st-Demo { background: var(--mk-violet-soft); color: var(--mk-violet); }
+.mk .st-Contract { background: var(--mk-amber-soft); color: var(--mk-amber); }
+.mk .st-Pilot { background: var(--mk-blue-soft); color: var(--mk-blue); }
+.mk .st-Client { background: var(--mk-teal-soft); color: var(--mk-teal); }
+.mk .st-DeclinedNotInterested, .mk .st-DoNotDisturb { background: var(--mk-red-soft); color: var(--mk-red); }
+.mk .st-Archive, .mk .st-SavetoDB, .mk .st-Closed { background: var(--mk-surface-2); color: var(--mk-muted); border: 1px solid var(--mk-line); }
 .mk .mk-score { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
 .mk .mk-score i { display: block; width: 54px; height: 6px; border-radius: 3px; background: var(--mk-surface-2); overflow: hidden; position: relative; border: 1px solid var(--mk-line); }
 .mk .mk-score i::after { content: ""; position: absolute; inset: 0; width: var(--w); background: var(--c); }

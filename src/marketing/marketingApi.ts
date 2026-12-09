@@ -24,11 +24,11 @@ export function describeError(e: unknown): string {
 export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
 
 // ---------- types ----------
-export type Stage = 'New' | 'Contacted' | 'Replied' | 'Interested' | 'Closed';
+export type Stage = string; // open stages come from lookups.openStages; legacy leads may still be 'Closed'
 export type Temperature = 'Hot' | 'Warm' | 'Cold';
 
 export interface Lookups {
-  stages: string[]; channels: string[]; campaigns: string[]; interests: string[];
+  stages: string[]; openStages: string[]; channels: string[]; campaigns: string[]; interests: string[];
   closeReasons: string[]; historyKinds: string[]; loggableKinds: string[];
 }
 export interface Attachment { id: string; fileName: string; contentType: string; size: number; signedBy: string | null; signedAt: string | null }
@@ -42,11 +42,18 @@ export interface LeadSummary {
   channel: string; campaign: string; interest: string; score: number; temperature: Temperature; stage: Stage;
   closeReason: string | null; consent: boolean; ownerUserId: string | null; ownerName: string | null; isMine: boolean;
   createdAt: string; pickedUpAt: string | null; lastContactAt: string | null; emailsSent: number;
+  updatedAt?: string | null;
   /** Set only for archived leads. */
   archivedAt?: string | null; archivedByName?: string | null;
   /** Do Not Disturb state. */
   isDoNotDisturb?: boolean; dndAt?: string | null; dndReason?: string | null; dndByName?: string | null;
+  /** Set only for leads saved to the database. */
+  savedAt?: string | null; savedByName?: string | null; savedReason?: string | null;
 }
+export interface PickUpResult {
+  requested: number; pickedUp: number; leads: LeadSummary[]; skipped: { id: string; reason: string }[]; message: string;
+}
+export const SAVED_STAGE = 'Save to DB';
 export interface NewLead {
   organization: string; contactName: string; title?: string; orgPhone?: string; contactNumber?: string;
   linkedInUrl?: string; email?: string; orgEmail?: string;
@@ -76,7 +83,7 @@ export interface LeadDetail extends LeadSummary {
 }
 export interface HistoryPage { total: number; skip: number; hasMore: boolean; items: HistoryEntry[] }
 export interface Dashboard {
-  leadsTracked: number; emailsSent: number; waitingInQueue: number; onMyBench: number; archived: number; doNotDisturb?: number; replyRate: number;
+  leadsTracked: number; emailsSent: number; waitingInQueue: number; onMyBench: number; archived: number; doNotDisturb?: number; savedToDb?: number; replyRate: number;
   byStage: { stage: string; count: number }[];
   byChannel: { channel: string; count: number }[];
   byTemperature: { temperature: string; count: number }[];
@@ -84,6 +91,7 @@ export interface Dashboard {
   recentActivity: { text: string; at: string }[];
 }
 export interface QueueQuery { search?: string; channel?: string; campaign?: string; temperature?: string; stage?: string; month?: string; sort?: string; dir?: 'asc' | 'desc' }
+export interface SavedQuery { search?: string; channel?: string; campaign?: string; temperature?: string; month?: string; mine?: boolean }
 export interface FileMeta { fileName: string; signedBy: string | null; signedAt: string | null }
 
 // ---------- transport ----------
@@ -166,13 +174,36 @@ export const mk = {
     if (o.kinds) p.set('kinds', o.kinds);
     return call<HistoryPage>(`/leads/${id}/history?${p}`);
   },
-  pickUp: (id: string) => call<LeadDetail>(`/leads/${id}/pick-up`, { method: 'POST' }),
+  /** Adds leads to my work bench (max 200 ids per request; larger lists are sent in chunks and merged). */
+  pickUpMany: async (ids: string[]): Promise<PickUpResult> => {
+    const out: PickUpResult = { requested: 0, pickedUp: 0, leads: [], skipped: [], message: '' };
+    const messages: string[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const r = await callFull<Omit<PickUpResult, 'message'>>('/leads/pick-up', { method: 'POST', ...body({ ids: ids.slice(i, i + 200) }) });
+      out.requested += r.data.requested; out.pickedUp += r.data.pickedUp;
+      out.leads.push(...r.data.leads); out.skipped.push(...(r.data.skipped ?? []));
+      messages.push(r.message);
+    }
+    out.message = messages.length === 1 ? messages[0] : `${out.pickedUp} lead${out.pickedUp === 1 ? '' : 's'} added to your work bench.`;
+    return out;
+  },
+  /** Moves a bench lead to the database (stage "Save to DB"). Resolves with the server's message. */
+  saveToDb: async (id: string, reason?: string) => (await callFull<LeadSummary>(`/leads/${id}/save-to-db`, { method: 'POST', ...body({ reason: reason ?? '' }) })).message,
+  /** Moves a saved lead back to my Workbench (stage New). Resolves with the server's message. */
+  restoreFromDb: async (id: string) => (await callFull<LeadSummary>(`/leads/${id}/restore-from-db`, { method: 'POST' })).message,
+  /** Team-wide list of leads saved to the database. */
+  saved: (q: SavedQuery = {}) => {
+    const { mine, ...rest } = q;
+    const p = new URLSearchParams(queueQueryString(rest).replace(/^\?/, ''));
+    if (mine) p.set('mine', 'true');
+    const s = p.toString();
+    return call<LeadSummary[]>(`/leads/saved${s ? `?${s}` : ''}`);
+  },
   returnLead: (id: string) => call<LeadSummary>(`/leads/${id}/return`, { method: 'POST' }),
   setStage: (id: string, stage: string) => call<LeadDetail>(`/leads/${id}/stage`, { method: 'PUT', ...body({ stage }) }),
   /** Changes a queued lead's created date. `date` is yyyy-MM-dd. */
   setLeadDate: (id: string, date: string) => call<LeadSummary>(`/leads/${id}/date`, { method: 'PUT', ...body({ date }) }),
   setScore: (id: string, score: number) => call<LeadDetail>(`/leads/${id}/score`, { method: 'PUT', ...body({ score }) }),
-  close: (id: string, reason: string) => call<LeadDetail>(`/leads/${id}/close`, { method: 'POST', ...body({ reason }) }),
   addHistory: (id: string, form: FormData) => call<LeadDetail>(`/leads/${id}/history`, { method: 'POST', body: form }),
   /** The raw file (not the envelope). */
   attachment: async (id: string): Promise<Blob> => (await send(`/attachments/${id}`)).blob(),

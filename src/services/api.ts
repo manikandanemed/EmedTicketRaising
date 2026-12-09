@@ -86,6 +86,16 @@ export interface ProjectDto {
   assignedEmployees?: EmployeeDropdownDto[];
 }
 
+/** Static "Marketing Team" option in assignee dropdowns (not a user id). */
+export const TEAM_MARKETING_VALUE = 'team:marketing' as const;
+export const TEAM_MARKETING_NAME = 'Marketing Team';
+/** True when a work item is assigned to the Marketing Team rather than a user. */
+export const isMarketingTeam = (w: { team?: string | null; assignedTo?: string | null; assignedToUserId?: number | null }) =>
+  !w.assignedToUserId && (w.team === TEAM_MARKETING_NAME || w.assignedTo === TEAM_MARKETING_NAME);
+/** Value for an assignee <select>: user id, TEAM_MARKETING_VALUE or ''. */
+export const assigneeSelectValue = (w: { team?: string | null; assignedTo?: string | null; assignedToUserId?: number | null }): string | number =>
+  w.assignedToUserId ?? (isMarketingTeam(w) ? TEAM_MARKETING_VALUE : '');
+
 export interface WorkItemDto {
   id: number;
   workNumber: string;
@@ -257,6 +267,7 @@ export interface MyRequirementDto {
   projectId: number;
   projectName: string;
   assignedToName?: string | null;
+  assignedTeam?: string | null;
   dueDate?: string | null;
   createdAt: string;
   attachmentUrls?: string | null;
@@ -674,10 +685,11 @@ export const api = {
     });
   },
 
-  reassignWorkItem: (workItemId: number, assignedToUserId: number | null) =>
-    request<WorkItemDto>(`/api/project/workitems/${workItemId}/reassign`, {
+  /** Assign to a person (id), nobody (null) or the Marketing Team (TEAM_MARKETING_VALUE). Choosing a person clears the team on the server. */
+  reassignWorkItem: (workItemId: number, assignee: number | null | typeof TEAM_MARKETING_VALUE) =>
+    request<WorkItemDto>(`/api/Project/workitems/${workItemId}/reassign`, {
       method: 'PUT',
-      body: JSON.stringify({ assignedToUserId }),
+      body: JSON.stringify(assignee === TEAM_MARKETING_VALUE ? { assignedToUserId: null, assignedTeam: TEAM_MARKETING_NAME } : { assignedToUserId: assignee }),
     }),
 
   getWorkItemActivity: (workItemId: number) =>

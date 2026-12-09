@@ -14,7 +14,11 @@ import {
   ProductDto,
   ModuleDto,
   ClientModuleDto,
-  API_BASE_URL
+  API_BASE_URL,
+  TEAM_MARKETING_VALUE,
+  TEAM_MARKETING_NAME,
+  isMarketingTeam,
+  assigneeSelectValue
 } from '../services/api';
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
@@ -662,17 +666,23 @@ export default function Projects() {
     }
   };
 
-  const handleInlineAssigneeChange = async (itemId: number, newAssigneeId: number | '') => {
+  const handleInlineAssigneeChange = async (itemId: number, newAssigneeId: number | '' | typeof TEAM_MARKETING_VALUE) => {
     if (!selectedProduct) return;
-    const assignedEmployee = employees.find(e => e.id === newAssigneeId);
+    const isTeam = newAssigneeId === TEAM_MARKETING_VALUE;
+    const assignedEmployee = isTeam ? undefined : employees.find(e => e.id === newAssigneeId);
     setWorkItems(prev => prev.map(w =>
       w.id === itemId
-        ? { ...w, assignedToUserId: newAssigneeId === '' ? null : Number(newAssigneeId), assignedTo: newAssigneeId === '' ? undefined : (assignedEmployee?.name || w.assignedTo) }
+        ? {
+            ...w,
+            assignedToUserId: isTeam || newAssigneeId === '' ? null : Number(newAssigneeId),
+            team: isTeam ? TEAM_MARKETING_NAME : null,
+            assignedTo: isTeam ? TEAM_MARKETING_NAME : newAssigneeId === '' ? undefined : (assignedEmployee?.name || w.assignedTo),
+          }
         : w
     ));
 
     try {
-      const res = await api.reassignWorkItem(itemId, newAssigneeId === '' ? null : Number(newAssigneeId));
+      const res = await api.reassignWorkItem(itemId, newAssigneeId === '' ? null : isTeam ? TEAM_MARKETING_VALUE : Number(newAssigneeId));
       if (res.success) {
         toast.success('Task reassigned!');
         fetchWorkItems();
@@ -1963,6 +1973,7 @@ export default function Projects() {
               >
                 <option value="all">All Employees</option>
                 <option value="unassigned">Unassigned</option>
+                <option value={TEAM_MARKETING_NAME}>{TEAM_MARKETING_NAME}</option>
                 {employees.map(emp => (
                   <option key={emp.id} value={emp.name}>{emp.name}</option>
                 ))}
@@ -2141,7 +2152,7 @@ export default function Projects() {
 
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-soft)', paddingTop: '8px', fontSize: '0.8rem' }}>
                             <div style={{ color: 'var(--text-secondary)' }}>
-                              {item.assignedTo || 'Unassigned'}
+                              {isMarketingTeam(item) ? <><Users size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />{TEAM_MARKETING_NAME}</> : (item.assignedTo || 'Unassigned')}
                             </div>
                             {item.dueDate && (
                               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
@@ -2238,10 +2249,11 @@ export default function Projects() {
                         <td>
                           <select
                             className="form-select"
-                            value={item.assignedToUserId || ''}
-                            onChange={(e) => handleInlineAssigneeChange(item.id, e.target.value === '' ? '' : Number(e.target.value))}
+                            value={assigneeSelectValue(item)}
+                            onChange={(e) => handleInlineAssigneeChange(item.id, e.target.value === '' ? '' : e.target.value === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(e.target.value))}
                             style={{ padding: '3px 8px', fontSize: '0.82rem', height: 'auto', width: 'auto' }}
                           >
+                            <option value={TEAM_MARKETING_VALUE}>{TEAM_MARKETING_NAME}</option>
                             <option value="">-- Unassigned --</option>
                             {employees.map(emp => (
                               <option key={emp.id} value={emp.id}>{emp.name}</option>

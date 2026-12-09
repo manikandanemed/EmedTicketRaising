@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Upload, UserPlus } from 'lucide-react';
 import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
@@ -18,7 +18,7 @@ const SORTABLE: { key?: SortKey; label: string }[] = [
 ];
 
 /** Current month plus the previous 12, newest first. value = yyyy-MM, label = "November 2026". */
-function monthOptions(): { value: string; label: string }[] {
+export function monthOptions(): { value: string; label: string }[] {
   const now = new Date();
   return Array.from({ length: 13 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -35,7 +35,6 @@ export const ArchiveIcon: React.FC = () => (
 
 export default function Queue() {
   const lookups = useLookups();
-  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [channel, setChannel] = useState('');
   const [campaign, setCampaign] = useState('');
@@ -55,6 +54,8 @@ export default function Queue() {
   const [archivingFileId, setArchivingFileId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [dndTarget, setDndTarget] = useState<LeadSummary | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pickResult, setPickResult] = useState<{ pickedUp: number; skipped: { name: string; reason: string }[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const debounced = useDebounce(search.trim(), 300);
 
@@ -110,14 +111,34 @@ export default function Queue() {
   const toggleSort = (key: SortKey) =>
     setSort(s => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'score' || key === 'emails' ? 'desc' : 'asc' }));
 
-  const pickUp = async (lead: { id: string; name: string }) => {
-    if (busy) return;
+  const rows = data ?? [];
+  const allVisibleSelected = rows.length > 0 && rows.every(l => selected.has(l.id));
+  const someVisibleSelected = rows.some(l => selected.has(l.id));
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = someVisibleSelected && !allVisibleSelected; }, [someVisibleSelected, allVisibleSelected]);
+
+  const toggleOne = (id: string) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSelected(s => {
+    const n = new Set(s);
+    if (allVisibleSelected) rows.forEach(l => n.delete(l.id)); else rows.forEach(l => n.add(l.id));
+    return n;
+  });
+
+  /** Adds leads to the work bench in one call and stays on this page. */
+  const addToBench = async (ids: string[]) => {
+    if (busy || ids.length === 0) return;
     setBusy(true);
     try {
-      await mk.pickUp(lead.id);
-      toast.success(`${lead.name} is now on your work bench`);
+      const r = await mk.pickUpMany(ids);
+      const done = new Set(r.leads.map(l => l.id));
+      setData(d => (d ? d.filter(x => !done.has(x.id)) : d));
+      setSelected(new Set());
+      toast.success(r.message);
+      const nameOf = (id: string) => rows.find(l => l.id === id)?.name ?? 'Lead';
+      const skipped = r.skipped.map(s => ({ name: nameOf(s.id), reason: s.reason }));
+      setPickResult({ pickedUp: r.pickedUp, skipped });
+      if (skipped.length > 0) { toast.info(`${skipped.length} lead${skipped.length === 1 ? ' was' : 's were'} skipped.`); reload(); history.reload(); }
       refreshCounts();
-      navigate(`/marketing/bench/${lead.id}`);
     } catch (e) {
       showError(e);
       if (e instanceof ApiError && e.status === 409) { reload(); refreshCounts(); history.reload(); }
@@ -125,14 +146,7 @@ export default function Queue() {
       setBusy(false);
     }
   };
-
-  const startOnHottest = async () => {
-    try {
-      const top = (await mk.queue({ search: debounced, channel, campaign, temperature, stage, month, sort: 'score', dir: 'desc' }))[0];
-      if (!top) { toast.info('No leads match the current filters'); return; }
-      await pickUp(top);
-    } catch (e) { showError(e); }
-  };
+  const pickUp = (lead: { id: string }) => addToBench([lead.id]);
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -170,7 +184,7 @@ export default function Queue() {
           <option value="">All temperatures</option><option>Hot</option><option>Warm</option><option>Cold</option>
         </select>
         <select aria-label="Filter by status" value={stage} onChange={e => setStage(e.target.value)}>
-          <option value="">All statuses</option>{lookups.stages.filter(s => s !== 'Closed').map(s => <option key={s}>{s}</option>)}
+          <option value="">All statuses</option>{lookups.openStages.map(s => <option key={s}>{s}</option>)}
         </select>
         <select aria-label="Filter by month" value={month} onChange={e => setMonth(e.target.value)}>
           <option value="">All months</option>{months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
@@ -184,15 +198,36 @@ export default function Queue() {
           <button className="mk-btn" onClick={() => setAdding(true)} title="Add a single lead by hand">
             <UserPlus aria-hidden /> Add lead
           </button>
-          <button className="mk-btn primary" onClick={startOnHottest} disabled={busy}>Start on hottest lead</button>
+          <button className="mk-btn primary" onClick={() => addToBench([...selected])} disabled={busy || selected.size === 0}>
+            {busy && <Spinner />}Add to Workbench ({selected.size})
+          </button>
         </div>
       </div>
+
+      {pickResult && (
+        <div className="mk-qhint" role="status" style={{ display: 'grid', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span>{pickResult.pickedUp} lead{pickResult.pickedUp === 1 ? '' : 's'} added to your work bench.</span>
+            <Link className="mk-btn sm primary" to="/marketing/bench">View Workbench</Link>
+            <button className="mk-btn sm" onClick={() => setPickResult(null)}>Dismiss</button>
+          </div>
+          {pickResult.skipped.length > 0 && (
+            <div role="alert" style={{ color: 'var(--mk-amber)' }}>
+              <b>Skipped:</b>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{pickResult.skipped.map((s, i) => <li key={i}>{s.name}: {s.reason}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
 
       {error && !data ? <ErrorBox error={error} onRetry={reload} /> : (
         <div className="mk-tablewrap" aria-busy={loading}>
           <table>
             <thead>
               <tr>
+                <th style={{ width: 32 }}>
+                  <input ref={selectAllRef} type="checkbox" aria-label="Select all visible leads" checked={allVisibleSelected} disabled={rows.length === 0} onChange={toggleAll} />
+                </th>
                 {SORTABLE.map(c => (
                   <th key={c.label} aria-sort={c.key && sort.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                     {c.key ? <button onClick={() => toggleSort(c.key!)}>{c.label}{sort.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</button> : c.label}
@@ -203,9 +238,9 @@ export default function Queue() {
             </thead>
             <tbody>
               {loading && !data ? (
-                <tr><td colSpan={8}><Loading label="Loading the queue..." /></td></tr>
+                <tr><td colSpan={9}><Loading label="Loading the queue..." /></td></tr>
               ) : (data ?? []).length === 0 ? (
-                <tr><td colSpan={8}><div className="mk-empty"><strong>The queue is clear</strong>Nothing matches these filters. Try clearing them.</div></td></tr>
+                <tr><td colSpan={9}><div className="mk-empty"><strong>The queue is clear</strong>Nothing matches these filters. Try clearing them.</div></td></tr>
               ) : (data ?? []).map(l => {
                 const old = Date.now() - new Date(l.createdAt).getTime() > 2 * 864e5;
                 return (
@@ -217,6 +252,9 @@ export default function Queue() {
                     onClick={() => setPreviewId(l.id)}
                     onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPreviewId(l.id); } }}
                   >
+                    <td onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Select ${l.name}`} checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} />
+                    </td>
                     <td><div className="who">{l.name}{l.isDoNotDisturb && <DndBadge />}</div><div className="co">{[l.title, l.company].filter(Boolean).join(', ') || l.email}</div></td>
                     <td>{l.campaign}</td>
                     <td>{l.channel}</td>

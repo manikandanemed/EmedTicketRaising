@@ -11,7 +11,10 @@ import {
   WorkItemActivityLogDto,
   EmployeeDropdownDto,
   SoftwareBuildDto,
-  API_BASE_URL
+  API_BASE_URL,
+  TEAM_MARKETING_VALUE,
+  TEAM_MARKETING_NAME,
+  isMarketingTeam
 } from '../services/api';
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
@@ -68,7 +71,7 @@ export default function WorkItemDetails() {
   // Activity log
   const [activityLog, setActivityLog] = useState<WorkItemActivityLogDto[]>([]);
   const [showReassignModal, setShowReassignModal] = useState(false);
-  const [reassignUserId, setReassignUserId] = useState<number | ''>('');
+  const [reassignUserId, setReassignUserId] = useState<number | '' | typeof TEAM_MARKETING_VALUE>('');
 
   // Comments state
   const [comments, setComments] = useState<CommentDto[]>([]);
@@ -463,7 +466,7 @@ export default function WorkItemDetails() {
     const val = e.target.value;
     if (!workItem) return;
 
-    const assignedId = val === '' ? null : Number(val);
+    const assignedId = val === '' ? null : val === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(val);
     setUpdatingAssignee(true);
     try {
       const res = await api.reassignWorkItem(workItem.id, assignedId);
@@ -1000,10 +1003,11 @@ export default function WorkItemDetails() {
               <div style={{ position: 'relative' }}>
                 <select 
                   className="form-select" 
-                  value={workItem.assignedToUserId ?? (workItem.assignedTo ? employees.find(e => e.name === workItem.assignedTo)?.id || '' : '')} 
+                  value={isMarketingTeam(workItem) ? TEAM_MARKETING_VALUE : (workItem.assignedToUserId ?? (workItem.assignedTo ? employees.find(e => e.name === workItem.assignedTo)?.id || '' : ''))} 
                   onChange={handleAssigneeChange}
                   disabled={updatingAssignee || isLocked}
                 >
+                  <option value={TEAM_MARKETING_VALUE}>{TEAM_MARKETING_NAME}</option>
                   <option value="">-- Unassigned --</option>
                   {employees.map(emp => (
                     <option key={emp.id} value={emp.id}>{emp.name}</option>
@@ -1353,7 +1357,7 @@ export default function WorkItemDetails() {
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '20px' }}>
               <button
                 className="btn btn-primary"
-                onClick={() => { setReassignUserId(workItem?.assignedToUserId || ''); setShowReassignModal(true); }}
+                onClick={() => { setReassignUserId(workItem && isMarketingTeam(workItem) ? TEAM_MARKETING_VALUE : (workItem?.assignedToUserId || '')); setShowReassignModal(true); }}
               >
                 <User size={16} /> Reassign Task
               </button>
@@ -1435,8 +1439,9 @@ export default function WorkItemDetails() {
                     <select
                       className="form-select"
                       value={reassignUserId}
-                      onChange={e => setReassignUserId(e.target.value === '' ? '' : Number(e.target.value))}
+                      onChange={e => setReassignUserId(e.target.value === '' ? '' : e.target.value === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(e.target.value))}
                     >
+                      <option value={TEAM_MARKETING_VALUE}>{TEAM_MARKETING_NAME}</option>
                       <option value="">-- Unassigned --</option>
                       {employees.map(emp => (
                         <option key={emp.id} value={emp.id}>{emp.name} ({emp.email})</option>
@@ -1452,7 +1457,7 @@ export default function WorkItemDetails() {
                         if (!workItem) return;
                         setUpdatingAssignee(true);
                         try {
-                          const assignedId = reassignUserId === '' ? null : Number(reassignUserId);
+                          const assignedId = reassignUserId === '' ? null : reassignUserId === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(reassignUserId);
                           const res = await api.reassignWorkItem(workItem.id, assignedId);
                           if (res.success) {
                             setWorkItem(res.data);

@@ -9,6 +9,14 @@ const STAGE_STYLE: Record<string, [string, string]> = {
   Contacted: ['--mk-violet-soft', '--mk-violet'],
   Replied: ['--mk-amber-soft', '--mk-amber'],
   Interested: ['--mk-teal-soft', '--mk-teal'],
+  Demo: ['--mk-violet-soft', '--mk-violet'],
+  Contract: ['--mk-amber-soft', '--mk-amber'],
+  Pilot: ['--mk-blue-soft', '--mk-blue'],
+  Client: ['--mk-teal-soft', '--mk-teal'],
+  'Declined (Not Interested)': ['--mk-red-soft', '--mk-red'],
+  'Do Not Disturb': ['--mk-red-soft', '--mk-red'],
+  Archive: ['--mk-line', '--mk-muted'],
+  'Save to DB': ['--mk-line', '--mk-muted'],
   Closed: ['--mk-line', '--mk-muted'],
 };
 
@@ -37,7 +45,7 @@ export default function Dashboard() {
           <div style={{ color: 'var(--mk-muted)', fontSize: 14 }}>Emails sent to leads <strong style={{ color: 'var(--mk-ink)' }}>{data.emailsSent}</strong></div>
         </div>
         <div className="mk-stagebar" aria-label="Leads by status">
-          {lookups.stages.map(s => {
+          {lookups.openStages.map(s => {
             const n = stageCount(s);
             if (!n) return null;
             const [bg, fg] = STAGE_STYLE[s] ?? STAGE_STYLE.Closed;
@@ -48,7 +56,7 @@ export default function Dashboard() {
             );
           })}
         </div>
-        <div className="mk-stage-legend">New → Contacted → Replied → Interested, then Closed with a reason.</div>
+        <div className="mk-stage-legend">New → Contacted → Replied → Interested → Demo → Contract → Pilot → Client.</div>
       </div>
 
       <div className="mk-kpis">

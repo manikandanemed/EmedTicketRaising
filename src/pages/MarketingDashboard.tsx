@@ -193,13 +193,12 @@ const EmptyNote = ({ text }: { text: string }) => (
 
 /* --------------------------------------------------------------- team table */
 
-type SortKey = 'name' | 'onBench' | 'hotLeads' | 'leadsPickedUp' | 'closedLeads' | 'customersWon' | 'emailsSent' | 'replies' | 'calls' | 'lastActivityAt';
+type SortKey = 'name' | 'onBench' | 'hotLeads' | 'leadsPickedUp' | 'customersWon' | 'emailsSent' | 'replies' | 'calls' | 'lastActivityAt';
 const COLUMNS: { key: SortKey; label: string; numeric?: boolean }[] = [
   { key: 'name', label: 'Member' },
   { key: 'onBench', label: 'On bench' },
   { key: 'hotLeads', label: 'Hot leads', numeric: true },
   { key: 'leadsPickedUp', label: 'Picked up', numeric: true },
-  { key: 'closedLeads', label: 'Closed', numeric: true },
   { key: 'customersWon', label: 'Customers won', numeric: true },
   { key: 'emailsSent', label: 'Emails', numeric: true },
   { key: 'replies', label: 'Replies', numeric: true },
@@ -282,7 +281,6 @@ function TeamTable({ members }: { members: MarketingDashboardMemberDto[] }) {
               </td>
               <td style={{ textAlign: 'right', fontWeight: 600, color: m.hotLeads > 0 ? TEMP_COLORS.hot : 'var(--text-muted)' }}>{fmt(m.hotLeads)}</td>
               <td style={{ textAlign: 'right' }}>{fmt(m.leadsPickedUp)}</td>
-              <td style={{ textAlign: 'right' }}>{fmt(m.closedLeads)}</td>
               <td style={{ textAlign: 'right', fontWeight: 700, color: m.customersWon > 0 ? 'var(--success)' : 'var(--text-muted)' }}>{fmt(m.customersWon)}</td>
               <td style={{ textAlign: 'right' }}>{fmt(m.emailsSent)}</td>
               <td style={{ textAlign: 'right' }}>{fmt(m.replies)}</td>
@@ -327,7 +325,6 @@ export default function MarketingDashboard({ range, onRangeChange, data, status,
     { label: 'Calls',            value: fmt(data.calls),          color: '#eb6834' },
   ];
   const minis = data && [
-    { label: 'Closed', value: data.closed },
     { label: 'Archived', value: data.archived },
     { label: 'Do not disturb', value: data.doNotDisturb },
     { label: 'Team size', value: data.teamSize },

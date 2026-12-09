@@ -15,7 +15,7 @@ export const ErrorBox: React.FC<{ error: unknown; onRetry?: () => void }> = ({ e
 );
 
 export const StagePill: React.FC<{ stage: string; children?: React.ReactNode; large?: boolean }> = ({ stage, children, large }) => (
-  <span className={`mk-pill st-${stage}`} style={large ? { fontSize: 13 } : undefined}>{children ?? stage}</span>
+  <span className={`mk-pill st-${stage.replace(/[^A-Za-z0-9]+/g, '')}`} style={large ? { fontSize: 13 } : undefined}>{children ?? stage}</span>
 );
 
 export const ScoreBar: React.FC<{ score: number; temperature: Temperature }> = ({ score, temperature }) => (
@@ -185,3 +185,24 @@ export const ConfirmDlg: React.FC<{
     </div>
   </Dlg>
 );
+
+/** Asks for an optional note, then saves a lead to the database. */
+export const SaveToDbDlg: React.FC<{ busy?: boolean; onConfirm: (reason: string) => void; onCancel: () => void }> = ({ busy, onConfirm, onCancel }) => {
+  const [reason, setReason] = React.useState('');
+  return (
+    <Dlg label="Save to Database" onClose={() => { if (!busy) onCancel(); }}>
+      <div className="mk-dlg-body">
+        <h2 style={{ fontSize: 18, margin: 0 }}>Move this lead to the Database?</h2>
+        <p style={{ margin: 0 }}>Use this when you could not reach the lead.</p>
+        <div className="mk-field">
+          <label htmlFor="sdb-reason">Reason / note (optional)</label>
+          <textarea id="sdb-reason" maxLength={500} value={reason} disabled={busy} placeholder="e.g. No answer after 3 calls" onChange={e => setReason(e.target.value)} />
+        </div>
+      </div>
+      <div className="mk-dlg-foot">
+        <button className="mk-btn" onClick={onCancel} disabled={busy}>Cancel</button>
+        <button className="mk-btn primary" autoFocus onClick={() => onConfirm(reason.trim())} disabled={busy}>{busy && <Spinner />}Save to Database</button>
+      </div>
+    </Dlg>
+  );
+};

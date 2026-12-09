@@ -15,7 +15,6 @@ export const when = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const fsize = (b: number): string => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 export const tempColor = (t: Temperature | string) => (t === 'Hot' ? 'var(--mk-red)' : t === 'Warm' ? 'var(--mk-amber)' : 'var(--mk-blue)');
-export const OPEN_STAGES = ['New', 'Contacted', 'Replied', 'Interested'];
 export const isClosed = (stage: string) => stage === 'Closed';
 /** The value for an <input type="datetime-local"> showing the current local time. */
 export const localNow = (): string => {

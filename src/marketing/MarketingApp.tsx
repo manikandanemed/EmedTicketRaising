@@ -6,6 +6,7 @@ import Dashboard from './Dashboard';
 import Queue from './Queue';
 import Bench from './Bench';
 import Archive from './Archive';
+import Database from './Database';
 import DoNotDisturb from './DoNotDisturb';
 import Requirements from './Requirements';
 import './marketing.css';
@@ -22,6 +23,7 @@ export default function MarketingApp() {
           <Route path="queue" element={<Queue />} />
           <Route path="archive" element={<Archive />} />
           <Route path="do-not-disturb" element={<DoNotDisturb />} />
+          <Route path="database" element={<Database />} />
           <Route path="requirements" element={<Requirements />} />
           <Route path="bench" element={<Bench />} />
           <Route path="bench/:leadId" element={<Bench />} />
