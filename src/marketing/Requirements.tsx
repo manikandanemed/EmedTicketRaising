@@ -1,3 +1,4 @@
+import { getAttachmentDisplayName } from '../services/attachmentName';
 import React, { useEffect, useRef, useState } from 'react';
 import { api, API_BASE_URL, MyRequirementDto } from '../services/api';
 import { toast } from '../services/toast';
@@ -21,7 +22,7 @@ const statusLabel = (s: string) => {
   return hit ? hit.label : s.replace(/[_-]/g, ' ');
 };
 const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const fileName = (url: string) => decodeURIComponent(url.split('/').pop() || url);
+const fileName = getAttachmentDisplayName;
 const MAX_FILE = 10 * 1048576;
 
 /** Marketing: raise a functional requirement for a project and follow the ones already raised. */
@@ -195,7 +196,7 @@ export default function Requirements() {
                     <div className="who">{r.title}</div>
                     {r.description && <div className="co" title={r.description}>{r.description.length > 90 ? `${r.description.slice(0, 90)}…` : r.description}</div>}
                     {r.attachmentUrls && r.attachmentUrls.split(',').filter(Boolean).map(u => (
-                      <a key={u} className="co" style={{ display: 'block', color: 'var(--mk-teal)' }} href={u.startsWith('http') ? u : `${API_BASE_URL}${u}`} target="_blank" rel="noreferrer">{fileName(u)}</a>
+                      <a key={u} className="co" style={{ display: 'block', color: 'var(--mk-teal)' }} href={encodeURI(u.startsWith("http") ? u : `${API_BASE_URL}${u}`)} download={fileName(u)} target="_blank" rel="noreferrer">{fileName(u)}</a>
                     ))}
                   </td>
                   <td>{r.projectName}</td>

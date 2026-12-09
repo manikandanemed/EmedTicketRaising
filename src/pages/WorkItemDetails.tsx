@@ -1,5 +1,6 @@
+import { getAttachmentDisplayName } from '../services/attachmentName';
 import React, { useEffect, useState, useRef } from 'react';
-import { WORK_LABELS } from '../constants/workLabels';
+import LabelCheckboxes from '../components/LabelCheckboxes';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { 
@@ -868,9 +869,9 @@ export default function WorkItemDetails() {
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                   {workItem.attachmentUrls.split(',').filter(Boolean).map((url, idx) => {
-                    const fileName = url.substring(url.lastIndexOf('/') + 1);
+                    const fileName = getAttachmentDisplayName(url);
                     const isImg = /\.(png|jpe?g|gif|webp|svg)$/i.test(fileName);
-                    const fileHref = url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
+                    const fileHref = encodeURI(url.startsWith("http") ? url : `${API_BASE_URL}${url}`);
                     return (
                       <div
                         key={idx}
@@ -889,6 +890,7 @@ export default function WorkItemDetails() {
                       >
                         <a
                           href={fileHref}
+                          download={fileName}
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -974,17 +976,17 @@ export default function WorkItemDetails() {
                   disabled={updatingStatus || isLocked}
                   style={{ paddingRight: '30px' }}
                 >
-                  <option value="assigned">ASSIGNED</option>
-                  <option value="in_progress">IN-PROGRESS</option>
-                  <option value="completed">COMPLETED</option>
-                  <option value="testing_in_progress">TESTING-IN-PROGRESS</option>
-                  <option value="bugs">BUGS</option>
-                  <option value="open">OPEN</option>
-                  <option value="fixed">FIXED</option>
-                  <option value="reopen">RE-OPEN</option>
-                  <option value="testing_completed">TESTING COMPLETED</option>
-                  <option value="released">RELEASED</option>
-                  <option value="future_release">MOVED TO FUTURE RELEASE</option>
+                  <option value="assigned">Assigned</option>
+                  <option value="in_progress">In-progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="testing_in_progress">Testing-in-progress</option>
+                  <option value="bugs">Bugs</option>
+                  <option value="open">Open</option>
+                  <option value="fixed">Fixed</option>
+                  <option value="reopen">Re-open</option>
+                  <option value="testing_completed">Testing completed</option>
+                  <option value="released">Released</option>
+                  <option value="future_release">Moved to future release</option>
                 </select>
                 {updatingStatus && (
                   <Loader2 size={16} className="animate-spin" style={{ position: 'absolute', right: '10px', top: '14px', color: 'var(--primary)' }} />
@@ -1041,21 +1043,9 @@ export default function WorkItemDetails() {
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="wi-labels">Labels</label>
               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                <select
-                  id="wi-labels"
-                  className="form-select"
-                  value={labelsInput}
-                  onChange={(e) => setLabelsInput(e.target.value)}
-                  disabled={updatingLabels || isLocked}
-                  style={{ flex: 1, minWidth: 0 }}
-                >
-                  <option value="">-- Select Label --</option>
-                  {/* keep a pre-existing legacy value selectable so it is not shown as blank */}
-                  {labelsInput && !(WORK_LABELS as readonly string[]).includes(labelsInput) && (
-                    <option value={labelsInput}>{labelsInput}</option>
-                  )}
-                  {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <LabelCheckboxes value={labelsInput} onChange={setLabelsInput} disabled={updatingLabels || isLocked} />
+                </div>
                 <button
                   type="button"
                   className="btn btn-primary"

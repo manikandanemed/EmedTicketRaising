@@ -1,5 +1,7 @@
+import { getAttachmentDisplayName } from '../services/attachmentName';
 import { csvFileName } from '../services/exportName';
-import { WORK_LABELS } from '../constants/workLabels';
+import LabelCheckboxes, { parseLabels } from '../components/LabelCheckboxes';
+import { needsPlatformLabels } from '../constants/workLabels';
 import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -204,7 +206,7 @@ export default function Projects() {
   const [parentWorkItemsForCreation, setParentWorkItemsForCreation] = useState<WorkItemDto[]>([]);
   
   const [functionalWorkType, setFunctionalWorkType] = useState('Functional Requirements');
-  const [functionalStatus, setFunctionalStatus] = useState('assigned');
+  const [functionalStatus, setFunctionalStatus] = useState('open');
   const [newWorkTitle, setNewWorkTitle] = useState('');
   const [newWorkDesc, setNewWorkDesc] = useState('');
   const [newWorkPriority, setNewWorkPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
@@ -256,16 +258,16 @@ export default function Projects() {
   };
 
   const KANBAN_COLUMNS = [
-    { id: 'assigned', title: 'ASSIGNED', color: '#1baf7a', bg: 'rgba(27, 175, 122, 0.05)', border: 'rgba(27, 175, 122, 0.2)' },
-    { id: 'in_progress', title: 'IN-PROGRESS', color: '#eb6834', bg: 'rgba(235, 104, 52, 0.05)', border: 'rgba(235, 104, 52, 0.2)' },
-    { id: 'completed', title: 'COMPLETED', color: '#008300', bg: 'rgba(0, 131, 0, 0.05)', border: 'rgba(0, 131, 0, 0.2)' },
-    { id: 'testing_in_progress', title: 'TESTING-IN-PROGRESS', color: '#0284c7', bg: 'rgba(2, 132, 199, 0.05)', border: 'rgba(2, 132, 199, 0.2)' },
-    { id: 'bugs', title: 'BUGS', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.05)', border: 'rgba(239, 68, 68, 0.2)' },
-    { id: 'open', title: 'OPEN', color: '#e34948', bg: 'rgba(227, 73, 72, 0.05)', border: 'rgba(227, 73, 72, 0.2)' },
-    { id: 'fixed', title: 'FIXED', color: '#eda100', bg: 'rgba(237, 161, 0, 0.05)', border: 'rgba(237, 161, 0, 0.2)' },
-    { id: 'reopen', title: 'RE-OPEN', color: '#e87ba4', bg: 'rgba(232, 123, 164, 0.05)', border: 'rgba(232, 123, 164, 0.2)' },
-    { id: 'testing_completed', title: 'TESTING COMPLETED', color: '#10b981', bg: 'rgba(16, 185, 129, 0.05)', border: 'rgba(16, 185, 129, 0.2)' },
-    { id: 'released', title: 'RELEASED', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.05)', border: 'rgba(139, 92, 246, 0.2)' }
+    { id: 'assigned', title: 'Assigned', color: '#1baf7a', bg: 'rgba(27, 175, 122, 0.05)', border: 'rgba(27, 175, 122, 0.2)' },
+    { id: 'in_progress', title: 'In-progress', color: '#eb6834', bg: 'rgba(235, 104, 52, 0.05)', border: 'rgba(235, 104, 52, 0.2)' },
+    { id: 'completed', title: 'Completed', color: '#008300', bg: 'rgba(0, 131, 0, 0.05)', border: 'rgba(0, 131, 0, 0.2)' },
+    { id: 'testing_in_progress', title: 'Testing-in-progress', color: '#0284c7', bg: 'rgba(2, 132, 199, 0.05)', border: 'rgba(2, 132, 199, 0.2)' },
+    { id: 'bugs', title: 'Bugs', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.05)', border: 'rgba(239, 68, 68, 0.2)' },
+    { id: 'open', title: 'Open', color: '#e34948', bg: 'rgba(227, 73, 72, 0.05)', border: 'rgba(227, 73, 72, 0.2)' },
+    { id: 'fixed', title: 'Fixed', color: '#eda100', bg: 'rgba(237, 161, 0, 0.05)', border: 'rgba(237, 161, 0, 0.2)' },
+    { id: 'reopen', title: 'Re-open', color: '#e87ba4', bg: 'rgba(232, 123, 164, 0.05)', border: 'rgba(232, 123, 164, 0.2)' },
+    { id: 'testing_completed', title: 'Testing completed', color: '#10b981', bg: 'rgba(16, 185, 129, 0.05)', border: 'rgba(16, 185, 129, 0.2)' },
+    { id: 'released', title: 'Released', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.05)', border: 'rgba(139, 92, 246, 0.2)' }
   ];
 
   // --------------------------------------------------------------------------
@@ -411,7 +413,7 @@ export default function Projects() {
         ? employees.find(e => e.name === workItemAssigneeFilter)?.id
         : undefined;
 
-      const { blob } = await api.exportAdminCsv({
+      const { blob, filename } = await api.exportAdminCsv({
         projectId: selectedProduct.projectId,
         employeeId: assigneeEmployeeId,
         status: workItemStatusFilters.length > 0 ? workItemStatusFilters.join(',') : undefined,
@@ -423,7 +425,7 @@ export default function Projects() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = csvFileName(selectedProduct.name, selectedProduct.productNumber); // product name + date, not the server's name
+      link.download = filename || csvFileName(selectedProduct.name, selectedProduct.productNumber); // server's Content-Disposition name wins
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -1024,7 +1026,7 @@ export default function Projects() {
     setNewWorkTitle('');
     setNewWorkDesc('');
     setNewWorkPriority('medium');
-    setFunctionalStatus('assigned');
+    setFunctionalStatus('open');
     setFunctionalWorkType('Functional Requirements');
     setNewWorkAssignedId('');
     setFunctionalStartDate('');
@@ -1155,6 +1157,12 @@ export default function Projects() {
     fetchParents();
   }, [showCreateFunctional, createPath, selectedProductIdForCreation, selectedModuleIdForCreation, selectedClientModuleIdForCreation]);
 
+  const showPlatformLabels = needsPlatformLabels(
+    functionalWorkType,
+    allProducts.find(p => p.id === Number(selectedProductIdForCreation))?.name,
+    createPath === 'internal' ? modulesForCreation.find(m => m.id === Number(selectedModuleIdForCreation))?.name : undefined
+  );
+
   const handleCreateWorkItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setWorkTitleError('');
@@ -1169,6 +1177,12 @@ export default function Projects() {
       return;
     }
 
+    const platforms = showPlatformLabels ? parseLabels(functionalLabel) : [];
+    if (showPlatformLabels && platforms.length === 0) {
+      toast.error('Select at least one platform (Web / Apple / Android)');
+      return;
+    }
+
     setCreatingWorkItem(true);
     try {
       const body: any = {
@@ -1180,7 +1194,7 @@ export default function Projects() {
         startDate: functionalStartDate || null,
         dueDate: functionalDueDate || null,
         parentId: functionalParentId === '' ? null : Number(functionalParentId),
-        labels: functionalLabel || null,
+        labels: null,
         team: functionalTeam || null,
         attachmentUrls: uploadedAttachmentUrls.join(',') || null,
         assignedToUserId: newWorkAssignedId === '' ? null : Number(newWorkAssignedId),
@@ -1196,9 +1210,15 @@ export default function Projects() {
         fixedBuild: fixedBuildForCreation || null
       };
 
-      const res = await api.createWorkItemDirect(body);
+      // One item per selected platform (Sigichai only); otherwise a single item.
+      const targets: (string | null)[] = platforms.length > 0 ? platforms : [null];
+      let res: any = { success: true };
+      for (const platform of targets) {
+        res = await api.createWorkItemDirect({ ...body, labels: platform });
+        if (!res.success) break;
+      }
       if (res.success) {
-        toast.success('Work item created successfully!');
+        toast.success(targets.length > 1 ? `${targets.length} work items created successfully!` : 'Work item created successfully!');
         if (selectedProduct && selectedProduct.id === Number(selectedProductIdForCreation)) {
           setWorkItemPage(1);
           fetchWorkItems();
@@ -1897,21 +1917,23 @@ export default function Projects() {
                   </>
                 )}
               </div>
-              <div className="glass-panel" style={{ display: 'flex', padding: '4px', gap: '4px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-hover)' }}>
-                <button 
+              <div style={{ display: 'flex', flexShrink: 0, padding: '4px', gap: '4px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)' }}>
+                <button
+                  type="button"
                   className={`btn ${viewMode === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setViewMode('grid')}
-                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none' }}
+                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none', flexShrink: 0, transform: 'none' }}
                 >
-                  <LayoutGrid size={14} />
+                  <LayoutGrid size={14} style={{ flexShrink: 0 }} />
                   <span>Grid</span>
                 </button>
-                <button 
+                <button
+                  type="button"
                   className={`btn ${viewMode === 'kanban' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setViewMode('kanban')}
-                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none' }}
+                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none', flexShrink: 0, transform: 'none' }}
                 >
-                  <Kanban size={14} />
+                  <Kanban size={14} style={{ flexShrink: 0 }} />
                   <span>Board</span>
                 </button>
               </div>
@@ -1970,7 +1992,7 @@ export default function Projects() {
                         border: '1px solid var(--border-soft)', borderRadius: 'var(--radius-md)', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px'
                       }}
                     >
-                      {[...KANBAN_COLUMNS, { id: 'future_release', title: 'FUTURE RELEASE' }].map(col => {
+                      {[...KANBAN_COLUMNS, { id: 'future_release', title: 'Moved to future release' }].map(col => {
                         const checked = workItemStatusFilters.includes(col.id);
                         return (
                           <label key={col.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -2178,17 +2200,17 @@ export default function Projects() {
                             onChange={(e) => handleInlineStatusChange(item.id, e.target.value)}
                             style={{ padding: '3px 8px', fontSize: '0.82rem', height: 'auto', width: 'auto' }}
                           >
-                            <option value="assigned">ASSIGNED</option>
-                            <option value="in_progress">IN-PROGRESS</option>
-                            <option value="completed">COMPLETED</option>
-                            <option value="testing_in_progress">TESTING-IN-PROGRESS</option>
-                            <option value="bugs">BUGS</option>
-                            <option value="open">OPEN</option>
-                            <option value="fixed">FIXED</option>
-                            <option value="reopen">RE-OPEN</option>
-                            <option value="testing_completed">TESTING COMPLETED</option>
-                            <option value="released">RELEASED</option>
-                            <option value="future_release">MOVED TO FUTURE RELEASE</option>
+                            <option value="assigned">Assigned</option>
+                            <option value="in_progress">In-progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="testing_in_progress">Testing-in-progress</option>
+                            <option value="bugs">Bugs</option>
+                            <option value="open">Open</option>
+                            <option value="fixed">Fixed</option>
+                            <option value="reopen">Re-open</option>
+                            <option value="testing_completed">Testing completed</option>
+                            <option value="released">Released</option>
+                            <option value="future_release">Moved to future release</option>
                           </select>
                         </td>
                         <td>
@@ -2614,15 +2636,15 @@ export default function Projects() {
                     className="form-select"
                     value={functionalWorkType}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setFunctionalWorkType(val);
-                      if (val === 'Bug') setFunctionalStatus('new');
-                      else setFunctionalStatus('assigned');
+                      setFunctionalWorkType(e.target.value);
+                      // new items always start as Open; the assignee moves it to Assigned later
+                      setFunctionalStatus('open');
                     }}
                   >
                     {isPM && <option value="Epic">⚡ Epic</option>}
                     <option value="Functional Requirements">⚡ Functional Requirements</option>
                     <option value="Issue">⚠️ Issue</option>
+                    <option value="Design Update">⚠️ Design Update</option>
                   </select>
                 </div>
 
@@ -2645,17 +2667,17 @@ export default function Projects() {
                       </>
                     ) : (
                       <>
-                        <option value="assigned">ASSIGNED</option>
-                        <option value="in_progress">IN-PROGRESS</option>
-                        <option value="completed">COMPLETED</option>
-                        <option value="testing_in_progress">TESTING-IN-PROGRESS</option>
-                        <option value="bugs">BUGS</option>
-                        <option value="open">OPEN</option>
-                        <option value="fixed">FIXED</option>
-                        <option value="reopen">RE-OPEN</option>
-                        <option value="testing_completed">TESTING COMPLETED</option>
-                        <option value="released">RELEASED</option>
-                        <option value="future_release">MOVED TO FUTURE RELEASE</option>
+                        <option value="assigned">Assigned</option>
+                        <option value="in_progress">In-progress</option>
+                        <option value="completed">Completed</option>
+                        <option value="testing_in_progress">Testing-in-progress</option>
+                        <option value="bugs">Bugs</option>
+                        <option value="open">Open</option>
+                        <option value="fixed">Fixed</option>
+                        <option value="reopen">Re-open</option>
+                        <option value="testing_completed">Testing completed</option>
+                        <option value="released">Released</option>
+                        <option value="future_release">Moved to future release</option>
                       </>
                     )}
                   </select>
@@ -2663,18 +2685,15 @@ export default function Projects() {
               </div>
 
               {/* Label */}
-              <div className="form-group">
-                <label htmlFor="funcLabels">Label</label>
-                <select
-                  id="funcLabels"
-                  className="form-select"
-                  value={functionalLabel}
-                  onChange={(e) => setFunctionalLabel(e.target.value)}
-                >
-                  <option value="">-- Select Label --</option>
-                  {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
-              </div>
+              {showPlatformLabels && (
+                <div className="form-group">
+                  <label htmlFor="funcLabels">Platform <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <LabelCheckboxes value={functionalLabel} onChange={setFunctionalLabel} />
+                  <span style={{ color: 'var(--text-disabled)', fontSize: '0.72rem', display: 'block' }}>
+                    One work item is created for each platform selected.
+                  </span>
+                </div>
+              )}
 
               {/* Parent Selector */}
               {functionalWorkType !== 'Epic' && parentWorkItemsForCreation.length > 0 && (
@@ -3437,12 +3456,17 @@ export default function Projects() {
                     value={editTaskStatus}
                     onChange={(e) => setEditTaskStatus(e.target.value)}
                   >
-                    <option value="assigned">ASSIGNED</option>
-                    <option value="reopened">REOPEN</option>
-                    <option value="in_progress">IN PROGRESS</option>
-                    <option value="future_release">FUTURE RELEASE</option>
-                    <option value="fixed">FIXED</option>
-                    <option value="completed">RESOLVED</option>
+                    <option value="assigned">Assigned</option>
+                    <option value="in_progress">In-progress</option>
+                    <option value="completed">Completed</option>
+                    <option value="testing_in_progress">Testing-in-progress</option>
+                    <option value="bugs">Bugs</option>
+                    <option value="open">Open</option>
+                    <option value="fixed">Fixed</option>
+                    <option value="reopen">Re-open</option>
+                    <option value="testing_completed">Testing completed</option>
+                    <option value="released">Released</option>
+                    <option value="future_release">Moved to future release</option>
                   </select>
                 </div>
                 <div className="form-group">
@@ -3476,7 +3500,7 @@ export default function Projects() {
                 {editTaskAttachmentUrls.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
                     {editTaskAttachmentUrls.map((url, idx) => {
-                      const fileName = url.substring(url.lastIndexOf('/') + 1);
+                      const fileName = getAttachmentDisplayName(url);
                       return (
                         <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)', padding: '4px 8px', borderRadius: '6px', fontSize: '0.8rem' }}>
                           <span style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>

@@ -1,4 +1,5 @@
 import { API_BASE_URL, request } from '../services/api';
+import { exportFileName } from '../services/exportName';
 
 // ---------- types (mirror the backend DTOs) ----------
 
@@ -335,7 +336,7 @@ export async function download(url: string): Promise<{ blob: Blob; filename: str
   }
   const disposition = res.headers.get('content-disposition') || '';
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
-  return { blob: await res.blob(), filename: match ? decodeURIComponent(match[1]) : 'download.xlsx' };
+  return { blob: await res.blob(), filename: match ? decodeURIComponent(match[1]) : exportFileName('download', 'xlsx') };
 }
 
 /** Saves a downloaded blob through a temporary link. */

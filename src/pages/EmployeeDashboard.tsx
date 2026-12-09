@@ -481,13 +481,13 @@ export default function EmployeeDashboard() {
                             borderColor: sc.color
                           }}
                         >
-                          <option value="assigned">ASSIGNED</option>
-                          <option value="open">OPEN</option>
+                          <option value="assigned">Assigned</option>
+                          <option value="open">Open</option>
                           <option value="reopened">REOPENED</option>
-                          <option value="in_progress">IN PROGRESS</option>
-                          <option value="future_release">FUTURE RELEASE</option>
-                          <option value="fixed">FIXED</option>
-                          <option value="completed">COMPLETED</option>
+                          <option value="in_progress">In-progress</option>
+                          <option value="future_release">Future release</option>
+                          <option value="fixed">Fixed</option>
+                          <option value="completed">Completed</option>
                           <option value="closed">CLOSED</option>
                         </select>
                       </td>

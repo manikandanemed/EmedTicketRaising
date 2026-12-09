@@ -1,5 +1,7 @@
+import { getAttachmentDisplayName } from '../services/attachmentName';
 import { csvFileName } from '../services/exportName';
-import { WORK_LABELS } from '../constants/workLabels';
+import LabelCheckboxes, { parseLabels } from '../components/LabelCheckboxes';
+import { needsPlatformLabels } from '../constants/workLabels';
 import React,{ useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -56,7 +58,7 @@ export default function MyWorks() {
   const [selectedProjectIdForCreation, setSelectedProjectIdForCreation] = useState<number | ''>('');
   const [createAnother, setCreateAnother] = useState(false);
   const [functionalWorkType, setFunctionalWorkType] = useState('Functional Requirements');
-  const [functionalStatus, setFunctionalStatus] = useState('assigned');
+  const [functionalStatus, setFunctionalStatus] = useState('open');
   const [functionalStartDate, setFunctionalStartDate] = useState('');
   const [functionalDueDate, setFunctionalDueDate] = useState('');
   const [functionalParentId, setFunctionalParentId] = useState<number | ''>('');
@@ -269,6 +271,12 @@ export default function MyWorks() {
     }
   };
 
+  const showPlatformLabels = needsPlatformLabels(
+    functionalWorkType,
+    (projects as any[]).find((p: any) => p.id === Number(selectedProjectIdForCreation))?.name,
+    modulesForCreation.find(m => m.id === Number(selectedModuleIdForCreation))?.name
+  );
+
   const handleCreateFunctionalRequirement = async (e: React.FormEvent) => {
     e.preventDefault();
     setWorkTitleError('');
@@ -283,9 +291,18 @@ export default function MyWorks() {
       return;
     }
 
+    const platforms = showPlatformLabels ? parseLabels(functionalLabel) : [];
+    if (showPlatformLabels && platforms.length === 0) {
+      toast.error('Select at least one platform (Web / Apple / Android)');
+      return;
+    }
+
     setCreatingWorkItem(true);
     try {
-      const res = await api.createWorkItem(Number(selectedProjectIdForCreation), {
+      const targets: (string | null)[] = platforms.length > 0 ? platforms : [null];
+      let res: any = { success: true };
+      for (const platform of targets) {
+      res = await api.createWorkItem(Number(selectedProjectIdForCreation), {
         title: newWorkTitle,
         description: newWorkDesc,
         priority: newWorkPriority,
@@ -294,7 +311,7 @@ export default function MyWorks() {
         startDate: functionalStartDate || null,
         dueDate: functionalDueDate || null,
         parentId: functionalWorkType === 'Epic' ? null : (functionalParentId === '' ? null : Number(functionalParentId)),
-        labels: functionalLabel || null,
+        labels: platform,
         team: functionalTeam || null,
         attachmentUrls: uploadedAttachmentUrls.join(',') || null,
         assignedToUserId: newWorkAssignedId === '' ? null : Number(newWorkAssignedId),
@@ -306,9 +323,11 @@ export default function MyWorks() {
         raisedBuild: raisedBuildForCreation || null,
         fixedBuild: fixedBuildForCreation || null
       });
+      if (!res.success) break;
+      }
 
       if (res.success) {
-        toast.success('Work item created successfully!');
+        toast.success(targets.length > 1 ? `${targets.length} work items created successfully!` : 'Work item created successfully!');
 
         // Refresh data
         fetchData();
@@ -331,6 +350,7 @@ export default function MyWorks() {
           setFunctionalDueDate('');
           setFunctionalParentId('');
           setFunctionalLabel('');
+          setFunctionalStatus('open');
           setFunctionalTeam('');
           setRaisedBuildForCreation('');
           setFixedBuildForCreation('');
@@ -502,7 +522,7 @@ export default function MyWorks() {
     const project = projects.find((p: any) => p.id === exportProjectId);
     setExportingProject(true);
     try {
-      const { blob } = await api.exportEmployeeCsv({
+      const { blob, filename } = await api.exportEmployeeCsv({
         projectId: Number(exportProjectId),
         status: statusFilters.length > 0 ? statusFilters.join(',') : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
@@ -512,7 +532,7 @@ export default function MyWorks() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = csvFileName(project?.name, project?.projectNumber || 'project');
+      link.download = filename || csvFileName(project?.name, project?.projectNumber || 'project'); // server's Content-Disposition name wins
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -691,17 +711,17 @@ export default function MyWorks() {
                 }}
               >
                 {[
-                  { id: 'assigned', label: 'ASSIGNED' },
-                  { id: 'in_progress', label: 'IN-PROGRESS' },
-                  { id: 'completed', label: 'COMPLETED' },
-                  { id: 'testing_in_progress', label: 'TESTING-IN-PROGRESS' },
-                  { id: 'bugs', label: 'BUGS' },
-                  { id: 'open', label: 'OPEN' },
-                  { id: 'fixed', label: 'FIXED' },
-                  { id: 'reopen', label: 'RE-OPEN' },
-                  { id: 'testing_completed', label: 'TESTING COMPLETED' },
-                  { id: 'released', label: 'RELEASED' },
-                  { id: 'future_release', label: 'MOVED TO FUTURE RELEASE' }
+                  { id: 'assigned', label: 'Assigned' },
+                  { id: 'in_progress', label: 'In-progress' },
+                  { id: 'completed', label: 'Completed' },
+                  { id: 'testing_in_progress', label: 'Testing-in-progress' },
+                  { id: 'bugs', label: 'Bugs' },
+                  { id: 'open', label: 'Open' },
+                  { id: 'fixed', label: 'Fixed' },
+                  { id: 'reopen', label: 'Re-open' },
+                  { id: 'testing_completed', label: 'Testing completed' },
+                  { id: 'released', label: 'Released' },
+                  { id: 'future_release', label: 'Moved to future release' }
                 ].map((item) => {
                   const checked = statusFilters.includes(item.id);
                   return (
@@ -949,17 +969,17 @@ export default function MyWorks() {
                                 borderRadius: '4px'
                               }}
                             >
-                              <option value="assigned">ASSIGNED</option>
-                              <option value="in_progress">IN-PROGRESS</option>
-                              <option value="completed">COMPLETED</option>
-                              <option value="testing_in_progress">TESTING-IN-PROGRESS</option>
-                              <option value="bugs">BUGS</option>
-                              <option value="open">OPEN</option>
-                              <option value="fixed">FIXED</option>
-                              <option value="reopen">RE-OPEN</option>
-                              <option value="testing_completed">TESTING COMPLETED</option>
-                              <option value="released">RELEASED</option>
-                              <option value="future_release">MOVED TO FUTURE RELEASE</option>
+                              <option value="assigned">Assigned</option>
+                              <option value="in_progress">In-progress</option>
+                              <option value="completed">Completed</option>
+                              <option value="testing_in_progress">Testing-in-progress</option>
+                              <option value="bugs">Bugs</option>
+                              <option value="open">Open</option>
+                              <option value="fixed">Fixed</option>
+                              <option value="reopen">Re-open</option>
+                              <option value="testing_completed">Testing completed</option>
+                              <option value="released">Released</option>
+                              <option value="future_release">Moved to future release</option>
                             </select>
                           </td>
                           <td>
@@ -1357,13 +1377,9 @@ export default function MyWorks() {
                     className="form-select"
                     value={functionalWorkType}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setFunctionalWorkType(val);
-                      if (val === 'Bug') {
-                        setFunctionalStatus('new');
-                      } else {
-                        setFunctionalStatus('assigned');
-                      }
+                      setFunctionalWorkType(e.target.value);
+                      // new items always start as Open; the assignee moves it to Assigned later
+                      setFunctionalStatus('open');
                     }}
                   >
                     {isPM && <option value="Epic">⚡ Epic</option>}
@@ -1389,12 +1405,13 @@ export default function MyWorks() {
                       </>
                     ) : (
                       <>
-                        <option value="assigned">ASSIGNED</option>
-                        <option value="reopened">REOPEN</option>
-                        <option value="in_progress">IN PROGRESS</option>
-                        <option value="future_release">MOVED TO FUTURE RELEASE</option>
-                        <option value="fixed">FIXED</option>
-                        <option value="completed">RESOLVED</option>
+                        <option value="open">Open</option>
+                        <option value="assigned">Assigned</option>
+                        <option value="reopened">Re-open</option>
+                        <option value="in_progress">In-progress</option>
+                        <option value="future_release">Moved to future release</option>
+                        <option value="fixed">Fixed</option>
+                        <option value="completed">Resolved</option>
                       </>
                     )}
                   </select>
@@ -1660,18 +1677,15 @@ export default function MyWorks() {
               {/* Labels & Team Row */}
               <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 {/* Labels */}
+                {showPlatformLabels && (
                 <div className="form-group">
-                  <label htmlFor="funcLabels">Label</label>
-                  <select
-                    id="funcLabels"
-                    className="form-select"
-                    value={functionalLabel}
-                    onChange={(e) => setFunctionalLabel(e.target.value)}
-                  >
-                    <option value="">-- Select Label --</option>
-                    {WORK_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                  <label htmlFor="funcLabels">Platform <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <LabelCheckboxes value={functionalLabel} onChange={setFunctionalLabel} />
+                  <span style={{ color: 'var(--text-disabled)', fontSize: '0.72rem', display: 'block' }}>
+                    One work item is created for each platform selected.
+                  </span>
                 </div>
+                )}
 
                 {/* Team */}
                 <div className="form-group">
@@ -1771,7 +1785,7 @@ export default function MyWorks() {
                     <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Attached Files:</span>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {uploadedAttachmentUrls.map((url, idx) => {
-                        const fileName = url.substring(url.lastIndexOf('/') + 1);
+                        const fileName = getAttachmentDisplayName(url);
                         return (
                           <div 
                             key={idx} 
@@ -1786,7 +1800,7 @@ export default function MyWorks() {
                               fontSize: '0.78rem'
                             }}
                           >
-                            <a href={`${API_BASE_URL}${url}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
+                            <a href={encodeURI(`${API_BASE_URL}${url}`)} download={fileName} target="_blank" rel="noopener noreferrer" title={fileName} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
                               📎 {fileName.length > 15 ? fileName.substring(0, 12) + '...' : fileName}
                             </a>
                             <button
@@ -2055,7 +2069,7 @@ export default function MyWorks() {
                 {editTaskAttachmentUrls.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
                     {editTaskAttachmentUrls.map((url, idx) => {
-                      const fileName = url.substring(url.lastIndexOf('/') + 1);
+                      const fileName = getAttachmentDisplayName(url);
                       return (
                         <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#F1F5F9', border: '1px solid var(--border-soft)', padding: '4px 8px', borderRadius: '6px', fontSize: '0.8rem' }}>
                           <span style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>
@@ -2150,22 +2164,22 @@ const renderUserAvatarAndName = (name?: string) => {
 const formatWorkItemStatus = (status: string) => {
   if (!status) return '';
   switch (status.toLowerCase()) {
-    case 'assigned': return 'ASSIGNED';
-    case 'in_progress': return 'IN-PROGRESS';
-    case 'completed': return 'COMPLETED';
-    case 'testing_in_progress': return 'TESTING-IN-PROGRESS';
-    case 'bugs': return 'BUGS';
-    case 'open': return 'OPEN';
-    case 'fixed': return 'FIXED';
+    case 'assigned': return 'Assigned';
+    case 'in_progress': return 'In-progress';
+    case 'completed': return 'Completed';
+    case 'testing_in_progress': return 'Testing-in-progress';
+    case 'bugs': return 'Bugs';
+    case 'open': return 'Open';
+    case 'fixed': return 'Fixed';
     case 'reopen':
-    case 'reopened': return 'RE-OPEN';
-    case 'testing_completed': return 'TESTING COMPLETED';
-    case 'released': return 'RELEASED';
+    case 'reopened': return 'Re-open';
+    case 'testing_completed': return 'Testing completed';
+    case 'released': return 'Released';
     // Legacy fallbacks
-    case 'pending': return 'ASSIGNED';
+    case 'pending': return 'Assigned';
     case 'waiting_customer': return 'WAITING FOR CUSTOMER';
-    case 'future_release': return 'FUTURE RELEASE';
-    case 'closed': return 'RELEASED';
+    case 'future_release': return 'Future release';
+    case 'closed': return 'Released';
     default: return status.toUpperCase().replace(/_/g, ' ');
   }
 };

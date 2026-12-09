@@ -4,5 +4,7 @@
  */
 export function normalizeWorkItemStatus(status?: string | null): string {
   const s = (status ?? '').trim().toLowerCase();
-  return s === 'pending' || s === 'todo' || s === 'to_do' ? 'assigned' : (status ?? '');
+  if (s === 'pending' || s === 'todo' || s === 'to_do') return 'assigned';
+  if (s === 'reopened') return 'reopen';
+  return status ?? '';
 }
