@@ -8,8 +8,9 @@ import { bumpSaved, refreshCounts } from './counts';
 import { showError, useLoad } from './helpers';
 import { ConfirmDlg, ErrorBox, Loading, ScoreBar, Spinner } from './ui';
 import { Preview, monthOptions } from './Queue';
+import { fmtDMY } from '../utils/date';
 
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDate = (iso?: string | null) => (iso ? fmtDMY(new Date(iso)) : '');
 
 /** Leads saved to the database by anyone on the team. Read-only apart from "Move back to Workbench". */
 export default function Database() {

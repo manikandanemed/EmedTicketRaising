@@ -75,7 +75,7 @@
   --shadow-card-hover: 0 20px 40px -12px rgba(15, 23, 42, 0.12);
 
   /* ========== LAYOUT ========== */
-  --sidebar-width: 260px;
+  --sidebar-width: 224px;
   --blur-glass: 10px;
 
   /* ========== TRANSITIONS ========== */
@@ -747,7 +747,7 @@ body {
   width: var(--sidebar-width);
   background: var(--bg-surface);
   border-right: 1px solid var(--border-soft);
-  padding: 24px 16px;
+  padding: 20px 12px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -781,7 +781,7 @@ body {
 .main-content {
   flex: 1;
   min-width: 0;
-  padding: 40px;
+  padding: 24px 28px;
   height: 100%;
   overflow-y: auto;
   animation: fadeIn 0.4s var(--ease-out);
@@ -2356,3 +2356,41 @@ body {
 }
 .wi-tab.active .wi-tab-count { background: rgba(255, 255, 255, 0.25); color: #fff; }
 .wi-tab-empty:not(.active) { opacity: 0.5; }
+
+/* Compact work-items grid: fits the card width without horizontal scrolling */
+.wi-grid th, .wi-grid td { padding: 10px 8px; }
+.wi-grid th:first-child, .wi-grid td:first-child { padding-left: 14px; }
+.wi-grid .form-select { width: 118px !important; max-width: 100%; min-width: 0; padding-right: 24px !important; text-overflow: ellipsis; }
+
+/* =============================================
+   Sidebar polish — subtle purple active state, indicator bar, smooth hover
+   ============================================= */
+.sidebar { padding: 20px 12px; background: #FFFFFF; }
+.nav-links { gap: 2px; }
+.nav-link {
+  margin: 0;
+  padding: 0 14px;
+  height: 42px;
+  gap: 12px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  border-radius: 10px;
+  overflow: visible;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.nav-link .nav-icon { display: inline-flex; align-items: center; justify-content: center; }
+.nav-link:hover { background: #F5F4FF; border-color: transparent; color: #4338CA; }
+.nav-link:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(81, 69, 245, 0.2); }
+.nav-link.active { background: #EEEDFE; color: #4338CA; font-weight: 600; }
+.nav-link.active::before {
+  display: block;
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #5145F5;
+}
+.sidebar.collapsed .nav-link { justify-content: center; padding: 0; }

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dashboard Guide</title>
+<style>
+@page{size:A4;margin:16mm 15mm}
+*{box-sizing:border-box}
+body{font-family:Segoe UI,Arial,sans-serif;color:#1f2937;font-size:11.5pt;line-height:1.5;margin:0}
+h1{font-size:26pt;margin:0 0 4px;color:#3730a3}
+.sub{color:#6b7280;margin-bottom:18px}
+h2{font-size:15pt;color:#fff;background:#4f46e5;padding:6px 12px;border-radius:6px;margin:22px 0 10px;break-after:avoid}
+h3{font-size:12.5pt;margin:0 0 4px;color:#3730a3}
+.card{border:1px solid #e5e7eb;border-left:5px solid #6366f1;border-radius:6px;padding:10px 14px;margin:10px 0;break-inside:avoid;background:#fafafa}
+.card.red{border-left-color:#ef4444}.card.green{border-left-color:#16a34a}.card.amber{border-left-color:#f59e0b}.card.blue{border-left-color:#3b82f6}
+.what>b:first-child,.why>b:first-child{display:inline-block;min-width:92px;color:#6b7280;font-weight:600}
+.why{color:#065f46}
+.ex{background:#eef2ff;border-radius:6px;padding:8px 12px;margin-top:6px;font-size:10.5pt}
+table{border-collapse:collapse;width:100%;margin:8px 0;break-inside:avoid}
+th,td{border:1px solid #d1d5db;padding:6px 9px;text-align:left;font-size:10.5pt}
+th{background:#eef2ff}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:9.5pt;font-weight:600}
+.hi{background:#fee2e2;color:#b91c1c}.mo{background:#fef3c7;color:#b45309}.li{background:#dcfce7;color:#15803d}
+.intro{background:#eef2ff;border-radius:8px;padding:12px 16px}
+ul{margin:4px 0 4px 18px;padding:0}
+.flow{display:flex;gap:8px;margin:10px 0}
+.flow div{flex:1;background:#4f46e5;color:#fff;border-radius:8px;padding:8px;text-align:center;font-size:10.5pt}
+.flow small{display:block;opacity:.85}
+</style></head><body>
+
+<h1>Dashboard Guide</h1>
+<div class="sub">What every card means, and why it is there — explained simply</div>
+
+<div class="intro"><b>The big idea:</b> This dashboard is like a <b>health report</b> for your whole project.
+Just like a doctor checks BP, sugar and weight to know if you are healthy, a manager looks at these cards to know:
+<b>Are we on track? Where is the problem? Who is overloaded? What should I do next?</b></div>
+
+<h2>1. Top bar</h2>
+<table>
+<tr><th>Item</th><th>What it does</th><th>Why we need it</th></tr>
+<tr><td>Good morning, Muthu</td><td>Says "2 active bugs and 45 open items across 5 modules"</td><td>A quick summary in one line, before you read anything else.</td></tr>
+<tr><td>Updated 09:50</td><td>Time when data was last loaded</td><td>So you know the data is fresh (or old).</td></tr>
+<tr><td>Export CSV</td><td>Downloads the list as an Excel-readable file</td><td>To send reports to management or make your own analysis.</td></tr>
+<tr><td>Refresh</td><td>Loads the latest data</td><td>See new tickets without reloading the page.</td></tr>
+</table>
+
+<h2>2. Filters</h2>
+<div class="card blue">
+<div class="what"><b>What:</b> Product, Assignee (person), Created (date range: 7 / 30 / 90 days or custom).</div>
+<div class="why"><b>Why needed:</b> Every card on the page changes based on these filters.</div>
+<div class="ex">Example: Choose "Product = Doctor role" and "Last 30 days" → the whole dashboard now shows only Doctor role work from the last month. "388 of 388 items" tells how many tickets match.</div>
+</div>
+
+<h2>3. Top cards</h2>
+
+<div class="card">
+<h3>Delivery Health (purple card)</h3>
+<div class="what"><b>What:</b> The ring shows <b>88%</b> = how much work is finished (resolved or released) out of all 388 items.</div>
+<ul>
+<li><b>On track</b> = 85% or more &nbsp;|&nbsp; <b>Steady</b> = 65–84% &nbsp;|&nbsp; <b>Behind</b> = below 65%</li>
+<li><b>Active (45)</b> – work still going on</li>
+<li><b>Unassigned (7)</b> – tickets that nobody owns yet</li>
+<li><b>Created this week (47)</b> – new work that came in</li>
+</ul>
+<div class="why"><b>Why needed:</b> One number to answer "Are we okay?". Unassigned tickets are dangerous because everyone thinks someone else will do them — so this box tells you to go and assign them.</div>
+</div>
+
+<div class="card">
+<h3>Products (3)</h3>
+<div class="what"><b>What:</b> How many products you manage, and the module names (Doctor role, Self onboarding …).</div>
+<div class="why"><b>Why needed:</b> Shows the size of your work area.</div>
+</div>
+
+<div class="card blue">
+<h3>Requirements (196)</h3>
+<div class="what"><b>What:</b> Total new-feature requests. <b>153 delivered</b> = already completed. The blue line = how many came each week for the last 12 weeks.</div>
+<div class="why"><b>Why needed:</b> Shows how much feature demand is coming and how much you have delivered.</div>
+</div>
+
+<div class="card red">
+<h3>Bugs (192)</h3>
+<div class="what"><b>What:</b> Total bugs ever reported. <b>2 still active</b> (red) = not fixed yet. The red line = bugs reported per week.</div>
+<div class="why"><b>Why needed:</b> Shows product quality. If the red line goes up suddenly, something went wrong in a recent release.</div>
+</div>
+
+<div class="card green">
+<h3>Team (10 / 12)</h3>
+<div class="what"><b>What:</b> 10 out of 12 people have at least one ticket. The circles are team members.</div>
+<div class="why"><b>Why needed:</b> Shows who is free. Here 2 people have no work, so they can take more tickets.</div>
+</div>
+
+<h2>4. Charts</h2>
+
+<div class="card amber">
+<h3>Status Mix (donut chart)</h3>
+<div class="what"><b>What:</b> All 388 tickets divided by their status.</div>
+<table>
+<tr><th>Status</th><th>Meaning</th></tr>
+<tr><td>Open</td><td>Reported, nobody started</td></tr>
+<tr><td>Assigned</td><td>Given to a person</td></tr>
+<tr><td>In Progress</td><td>Person is working on it</td></tr>
+<tr><td>Fixed / Testing</td><td>Developer finished, QA is checking</td></tr>
+<tr><td>Re-open</td><td>Fix failed in testing, came back</td></tr>
+<tr><td>Completed / Released</td><td>Done</td></tr>
+<tr><td>Future release</td><td>Planned for later</td></tr>
+</table>
+<div class="why"><b>Why needed:</b> Shows where work is stuck. Click any status in the legend → the whole page filters to that status.</div>
+<div class="ex">Example: 3 "Re-open" tickets = 3 fixes failed. Worth checking why.</div>
+</div>
+
+<div class="card blue">
+<h3>Intake – last 12 weeks (bar chart)</h3>
+<div class="what"><b>What:</b> Each bar = one week. Blue = new requirements, Red = new bugs.</div>
+<div class="why"><b>Why needed:</b> Shows how much work arrives over time. A very tall bar (like "This wk") means a sudden rush — time to plan capacity.</div>
+</div>
+
+<h2>5. Team Workload</h2>
+<div class="card green">
+<div class="what"><b>What:</b> One card per person showing their work.</div>
+<table>
+<tr><th>Number</th><th>Meaning</th></tr>
+<tr><td>Total</td><td>All tickets ever given to this person</td></tr>
+<tr><td>Active</td><td>Tickets they are working on right now</td></tr>
+<tr><td>Done</td><td>Tickets finished</td></tr>
+<tr><td>Complete %</td><td>Done ÷ Total. Green = 90%+, Orange = 70–89%, Red = below 70%</td></tr>
+</table>
+<p><b>Load badge</b> (based on Active tickets):
+<span class="pill hi">High load</span> 8 or more &nbsp;
+<span class="pill mo">Moderate</span> 3 to 7 &nbsp;
+<span class="pill li">Light</span> less than 3</p>
+<p>The coloured bar on each card shows the mix of statuses. The dropdown (top right) sorts people by most items, most active work, lowest completion, or name. Clicking a person's card filters the whole dashboard to that person.</p>
+<div class="why"><b>Why needed:</b> To share work fairly.</div>
+<div class="ex">Example: Senthilpandian has 16 active tickets (High load) and Syed has 15 with only 44% done → move some of their work. Karuppaiya and Vignesh are at 100% with 0 active → they can take more.</div>
+</div>
+
+<h2>6. Work Items list</h2>
+<div class="card">
+<div class="what"><b>What:</b> The full list of tickets: ID, type icon (bug / requirement), title, product · module, assignee, status, date.</div>
+<ul>
+<li><b>Search</b> – find by ID or title</li>
+<li><b>All / Requirements / Bugs</b> – filter by type</li>
+<li><b>Status dropdown</b> – filter by status</li>
+<li><b>List / Board</b> – table view or Kanban-style columns</li>
+<li>Click a row → details open in a side panel</li>
+</ul>
+<div class="why"><b>Why needed:</b> The cards show the problem; this list is where you fix it. For example, filter "Unassigned" and assign those 7 tickets.</div>
+</div>
+
+<h2>7. How to use it (simple flow)</h2>
+<div class="flow">
+<div><b>1. Check</b><small>Delivery Health, Bugs, Team</small></div>
+<div><b>2. Find why</b><small>Status Mix, Intake</small></div>
+<div><b>3. Find who</b><small>Team Workload</small></div>
+<div><b>4. Act</b><small>Work Items list</small></div>
+</div>
+
+<h2>Quick summary</h2>
+<table>
+<tr><th>Card</th><th>One-line meaning</th></tr>
+<tr><td>Delivery Health</td><td>How much work is finished</td></tr>
+<tr><td>Products</td><td>How many products and modules</td></tr>
+<tr><td>Requirements</td><td>Feature requests, how many delivered</td></tr>
+<tr><td>Bugs</td><td>Problems reported, how many still open</td></tr>
+<tr><td>Team</td><td>How many people have work</td></tr>
+<tr><td>Status Mix</td><td>Where the tickets are stuck</td></tr>
+<tr><td>Intake</td><td>How much new work comes each week</td></tr>
+<tr><td>Team Workload</td><td>Who is overloaded and who is free</td></tr>
+<tr><td>Work Items</td><td>The actual tickets to act on</td></tr>
+</table>
+
+</body></html>

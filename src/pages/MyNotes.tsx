@@ -3,6 +3,8 @@ import { api, PersonalNoteDto, EmployeeDropdownDto } from '../services/api';
 import { toast } from '../services/toast';
 import { FileText, Calendar, Trash2, PlusCircle, Filter, RotateCcw, AlertCircle, Edit2, User, Send, Clipboard } from 'lucide-react';
 import { useAuth } from '../App';
+import { fmtDMY, fmtDMYTime } from '../utils/date';
+import DateInput from '../components/DateInput';
 
 export default function MyNotes() {
   const { user } = useAuth();
@@ -149,15 +151,15 @@ export default function MyNotes() {
 
   return (
     <div>
-      <div className="page-header" style={{ position: 'relative' }}>
+      <div className="page-header" style={{ position: 'relative', marginBottom: '18px' }}>
         <div style={{ position: 'relative', zIndex: 1 }}>
-          <h1 style={{ color: '#0F172A', fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '2.2rem' }}>My Notes & Diary</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>Write and manage your daily personal notes, reminders, or standup updates.</p>
+          <h1 style={{ color: '#0F172A', fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.7rem' }}>My Notes & Diary</h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Write and manage your daily personal notes, reminders, or standup updates.</p>
         </div>
-        
+
         {/* Background Graphic SVG */}
-        <div style={{ position: 'absolute', right: 0, top: '-20px', pointerEvents: 'none', opacity: 0.9 }}>
-          <svg width="240" height="120" viewBox="0 0 240 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <div style={{ position: 'absolute', right: 0, top: '-14px', pointerEvents: 'none', opacity: 0.9 }}>
+          <svg width="170" height="85" viewBox="0 0 240 120" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="130" y="25" width="70" height="90" rx="8" fill="#E0E7FF" transform="rotate(12 130 25)" />
             <rect x="145" y="15" width="70" height="90" rx="8" fill="#F0EDFF" transform="rotate(-6 145 15)" />
             <rect x="160" y="10" width="60" height="85" rx="6" fill="#FFFFFF" stroke="var(--primary)" strokeWidth="3" />
@@ -177,32 +179,31 @@ export default function MyNotes() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '30px', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '20px', alignItems: 'start' }}>
         {/* Left Column: Add Note Form */}
-        <div className="glass-panel" style={{ padding: '30px', minWidth: 0 }}>
-          <h3 style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <PlusCircle size={20} style={{ color: 'var(--primary)', fill: 'var(--primary)', stroke: '#fff' }} />
+        <div className="glass-panel" style={{ padding: '20px', minWidth: 0 }}>
+          <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '1.05rem' }}>
+            <PlusCircle size={18} style={{ color: 'var(--primary)', fill: 'var(--primary)', stroke: '#fff' }} />
             <span style={{ color: 'var(--primary)', fontWeight: 700 }}>{editingNoteId !== null ? 'Edit Note' : 'Add New Note'}</span>
           </h3>
 
-          <form onSubmit={handleSaveNote} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div className="form-group">
+          <form onSubmit={handleSaveNote} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div className="form-group" style={{ marginBottom: 0, gap: "5px" }}>
               <label htmlFor="noteDate">Note Date</label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <Calendar size={18} style={{ position: 'absolute', left: '12px', color: 'var(--text-muted)' }} />
-                <input
-                  id="noteDate"
-                  type="date"
+                <DateInput id="noteDate"
+
                   className="form-input"
                   value={noteDate}
                   onChange={(e) => setNoteDate(e.target.value)}
                   required
-                  style={{ paddingLeft: '40px' }}
+                  style={{ paddingLeft: "14px" }}
                 />
               </div>
             </div>
 
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0, gap: "5px" }}>
               <label htmlFor="priority">Priority</label>
               <select
                 id="priority"
@@ -218,8 +219,9 @@ export default function MyNotes() {
                 <option value="critical" style={{ background: 'var(--bg-app)' }}>Critical 🔴</option>
               </select>
             </div>
+            </div>
 
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0, gap: "5px" }}>
               <label htmlFor="assignTo">Assign To</label>
               <select
                 id="assignTo"
@@ -237,12 +239,12 @@ export default function MyNotes() {
               </select>
             </div>
 
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0, gap: "5px" }}>
               <label htmlFor="content">Content</label>
               <textarea
                 id="content"
                 className="form-textarea"
-                rows={6}
+                rows={5}
                 placeholder="What did you work on today? Any blockers or plans for tomorrow?..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -250,11 +252,11 @@ export default function MyNotes() {
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-              <button 
-                type="button" 
-                className="btn btn-secondary" 
-                style={{ padding: '10px 24px', background: '#FFFFFF' }}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '8px 20px', background: '#FFFFFF' }}
                 onClick={() => {
                   if (editingNoteId !== null) {
                     handleCancelEdit();
@@ -265,9 +267,9 @@ export default function MyNotes() {
               >
                 {editingNoteId !== null ? 'Cancel' : 'Clear'}
               </button>
-              
-              <button type="submit" className="btn btn-primary" style={{ padding: '10px 24px' }} disabled={saving || !content.trim()}>
-                <Send size={18} />
+
+              <button type="submit" className="btn btn-primary" style={{ padding: '8px 20px' }} disabled={saving || !content.trim()}>
+                <Send size={16} />
                 {saving ? 'Saving...' : editingNoteId !== null ? 'Update Note' : 'Save Note'}
               </button>
             </div>
@@ -275,117 +277,115 @@ export default function MyNotes() {
         </div>
 
         {/* Right Column: Filter & Notes List */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
           {/* Filter Bar */}
-          <div className="glass-panel" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
+          <div className="glass-panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Filter size={18} style={{ color: 'var(--primary)' }} />
-              <span style={{ fontWeight: 600, fontSize: '0.95rem', color: '#0F172A' }}>Filter by Date</span>
+              <Filter size={16} style={{ color: 'var(--primary)' }} />
+              <span style={{ fontWeight: 600, fontSize: '0.9rem', color: '#0F172A' }}>Filter by Date</span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <input
-                type="date"
-                className="form-input"
+              <DateInput className="form-input"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                style={{ width: '160px', padding: '8px 12px', fontSize: '0.9rem', color: 'var(--text-muted)' }}
+                style={{ width: '150px', padding: '6px 10px', fontSize: '0.85rem', color: 'var(--text-muted)' }}
               />
               {filterDate && (
-                <button 
+                <button
                   className="btn btn-secondary"
                   onClick={() => setFilterDate('')}
-                  style={{ padding: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  style={{ padding: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   title="Clear Filter"
                 >
-                  <RotateCcw size={16} />
+                  <RotateCcw size={15} />
                 </button>
               )}
             </div>
           </div>
 
           {/* Notes Log */}
-          <div className="glass-panel" style={{ padding: '30px', minHeight: '350px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="glass-panel" style={{ padding: '20px', minHeight: '300px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileText size={20} style={{ color: '#0F172A' }} />
+              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '10px', fontSize: '1.05rem' }}>
+                <FileText size={18} style={{ color: '#0F172A' }} />
                 <span style={{ color: '#0F172A', fontWeight: 700 }}>Notes History</span>
               </h3>
-              <span className="badge" style={{ background: '#F0EDFF', color: 'var(--primary)', padding: '6px 12px', borderRadius: '20px', fontWeight: 600, fontSize: '0.8rem' }}>
+              <span className="badge" style={{ background: '#F0EDFF', color: 'var(--primary)', padding: '5px 10px', borderRadius: '20px', fontWeight: 600, fontSize: '0.75rem' }}>
                 {notes.length} Notes
               </span>
             </div>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem' }}>Loading notes...</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Loading notes...</p>
             ) : error ? (
-              <div style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.95rem' }}>
+              <div style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
                 <AlertCircle size={18} />
                 <span>{error}</span>
               </div>
             ) : notes.length === 0 ? (
-              <div style={{ 
-                flexGrow: 1, 
-                display: 'flex', 
-                flexDirection: 'column', 
-                alignItems: 'center', 
-                justifyContent: 'center', 
+              <div style={{
+                flexGrow: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
                 border: '1.5px dashed var(--border-soft)',
                 borderRadius: '16px',
                 backgroundColor: '#FAFCFD',
-                padding: '60px 20px',
-                gap: '16px'
+                padding: '40px 20px',
+                gap: '14px'
               }}>
                 <div style={{ position: 'relative' }}>
-                  <Clipboard size={64} style={{ color: '#C7D2FE' }} strokeWidth={1.5} />
+                  <Clipboard size={52} style={{ color: '#C7D2FE' }} strokeWidth={1.5} />
                   <div style={{ position: 'absolute', top: -10, right: -15, color: '#A5B4FC', fontSize: '1.2rem' }}>✦</div>
                   <div style={{ position: 'absolute', bottom: 5, left: -15, color: '#A5B4FC', fontSize: '1.2rem' }}>●</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                  <h4 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
+                  <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#0F172A', marginBottom: '6px' }}>
                     {filterDate ? 'No notes found for this date' : 'No notes logged yet.'}
                   </h4>
-                  <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-muted)' }}>
+                  <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                     {filterDate ? 'Try clearing the filter or picking another day.' : 'Write your first note on the left!'}
                   </p>
                 </div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {notes.map((note) => (
-                  <div 
-                    key={note.id} 
-                    className="glass-panel" 
-                    style={{ 
-                      padding: '20px',
+                  <div
+                    key={note.id}
+                    className="glass-panel"
+                    style={{
+                      padding: '14px 16px',
                       background: 'var(--bg-app)',
                       border: '1px solid var(--border-soft)',
                       position: 'relative'
                     }}
                   >
                     {/* Header */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                        <span className="badge badge-testing" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                        <span className="badge badge-testing" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600 }}>
                           <Calendar size={12} />
-                          {new Date(note.noteDate).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+                          {fmtDMY(new Date(note.noteDate), true)}
                         </span>
-                        <span className={`badge badge-${note.priority.toLowerCase()}`} style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'capitalize' }}>
+                        <span className={`badge badge-${note.priority.toLowerCase()}`} style={{ fontSize: '0.72rem', fontWeight: 600, textTransform: 'capitalize' }}>
                           {note.priority}
                         </span>
                         {note.assignedToUserName && (
-                          <span className="badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
+                          <span className="badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 600, background: 'rgba(99, 102, 241, 0.1)', color: '#818cf8', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
                             <User size={12} />
                             Assign To: {note.assignedToUserName}
                           </span>
                         )}
                         {(note.isNew || newIds.has(note.id)) && (
-                          <span className="badge" style={{ fontSize: '0.7rem', fontWeight: 700, background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+                          <span className="badge" style={{ fontSize: '0.68rem', fontWeight: 700, background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
                             New
                           </span>
                         )}
                         {note.creatorUserName && (
-                          <span className="badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 600, background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                          <span className="badge" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 600, background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
                             <User size={12} />
                             From: {note.creatorUserId === user?.userId ? 'Me' : note.creatorUserName}
                           </span>
@@ -394,7 +394,7 @@ export default function MyNotes() {
 
                       {note.creatorUserId === user?.userId && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} onClick={(e) => e.stopPropagation()}>
-                          <button 
+                          <button
                             onClick={() => handleStartEdit(note)}
                             style={{
                               background: 'none',
@@ -409,10 +409,10 @@ export default function MyNotes() {
                             onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.backgroundColor = 'transparent'; }}
                             title="Edit Note"
                           >
-                            <Edit2 size={15} />
+                            <Edit2 size={14} />
                           </button>
 
-                          <button 
+                          <button
                             onClick={() => setNoteToDelete(note.id)}
                             style={{
                               background: 'none',
@@ -427,7 +427,7 @@ export default function MyNotes() {
                             onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.backgroundColor = 'transparent'; }}
                             title="Delete Note"
                           >
-                            <Trash2 size={16} />
+                            <Trash2 size={15} />
                           </button>
                         </div>
                       )}
@@ -437,8 +437,8 @@ export default function MyNotes() {
                     <p style={{
                       margin: 0,
                       color: 'var(--text-primary)',
-                      fontSize: '0.92rem',
-                      lineHeight: 1.6, 
+                      fontSize: '0.86rem',
+                      lineHeight: 1.55,
                       whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word'
                     }}>
@@ -446,8 +446,8 @@ export default function MyNotes() {
                     </p>
 
                     {/* Footer Date Logged */}
-                    <div style={{ marginTop: '12px', fontSize: '0.7rem', color: 'var(--text-muted)', textAlign: 'right' }}>
-                      Logged on: {new Date(note.createdAt).toLocaleString()}
+                    <div style={{ marginTop: '10px', fontSize: '0.68rem', color: 'var(--text-muted)', textAlign: 'right' }}>
+                      Logged on: {fmtDMYTime(note.createdAt)}
                     </div>
                   </div>
                 ))}
@@ -468,21 +468,21 @@ export default function MyNotes() {
               Are you sure you want to delete this note? This action cannot be undone.
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '12px' }}>
-              <button 
-                className="btn btn-secondary" 
+              <button
+                className="btn btn-secondary"
                 onClick={() => setNoteToDelete(null)}
                 style={{ padding: '8px 20px' }}
               >
                 Cancel
               </button>
-              <button 
-                className="btn" 
+              <button
+                className="btn"
                 onClick={() => executeDeleteNote(noteToDelete)}
-                style={{ 
-                  padding: '8px 20px', 
-                  background: 'rgba(239, 68, 68, 0.2)', 
-                  color: '#ef4444', 
-                  border: '1px solid rgba(239, 68, 68, 0.4)' 
+                style={{
+                  padding: '8px 20px',
+                  background: 'rgba(239, 68, 68, 0.2)',
+                  color: '#ef4444',
+                  border: '1px solid rgba(239, 68, 68, 0.4)'
                 }}
               >
                 Delete

@@ -19,6 +19,8 @@ import {
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
 import { toast } from '../services/toast';
+import { fmtDMY, fmtDMYTime } from '../utils/date';
+import DateInput from '../components/DateInput';
 import { 
   CheckSquare, 
   CheckCircle2,
@@ -893,7 +895,6 @@ export default function WorkItemDetails() {
                       >
                         <a
                           href={fileHref}
-                          download={fileName}
                           target="_blank"
                           rel="noopener noreferrer"
                           style={{
@@ -950,7 +951,7 @@ export default function WorkItemDetails() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                 <Calendar size={16} />
-                <span>Created: <strong>{new Date(workItem.createdAt).toLocaleDateString()}</strong></span>
+                <span>Created: <strong>{fmtDMY(new Date(workItem.createdAt))}</strong></span>
               </div>
             </div>
           </div>
@@ -1023,9 +1024,7 @@ export default function WorkItemDetails() {
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label>Due Date</label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <input
-                  type="date"
-                  className="form-input"
+                <DateInput className="form-input"
                   value={dueDateInput}
                   onChange={(e) => setDueDateInput(e.target.value)}
                   disabled={updatingDueDate || isLocked}
@@ -1202,7 +1201,7 @@ export default function WorkItemDetails() {
                         </span>
                       )}
                     </span>
-                    <span>{new Date(comment.createdAt).toLocaleString()}</span>
+                    <span>{fmtDMYTime(comment.createdAt)}</span>
                   </div>
                   <p className="comment-text">{comment.message}</p>
                 </div>
@@ -1246,8 +1245,8 @@ export default function WorkItemDetails() {
                       
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
                         <span>Reported by: <strong>{bug.raisedBy}</strong></span>
-                        <span>Date: <strong>{new Date(bug.createdAt).toLocaleDateString()}</strong></span>
-                        {bug.fixedAt && <span style={{ color: 'var(--success)' }}>Fixed at: <strong>{new Date(bug.fixedAt).toLocaleDateString()}</strong></span>}
+                        <span>Date: <strong>{fmtDMY(new Date(bug.createdAt))}</strong></span>
+                        {bug.fixedAt && <span style={{ color: 'var(--success)' }}>Fixed at: <strong>{fmtDMY(new Date(bug.fixedAt))}</strong></span>}
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
                         {bug.raisedBuild && <span>Raised Build: <strong style={{ color: 'var(--primary)' }}>{bug.raisedBuild}</strong></span>}
@@ -1382,7 +1381,7 @@ export default function WorkItemDetails() {
                   };
                   const meta = actionMeta[log.action] || { icon: '📝', color: '#a78bfa', label: log.action };
                   const ts = new Date(log.timestamp);
-                  const timeStr = ts.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                  const timeStr = fmtDMYTime(ts);
 
                   let description = '';
                   if (log.action === 'Created') {

@@ -5,6 +5,7 @@ import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
 import { ErrorBox, Loading, Spinner } from './ui';
 import { useLoad } from './helpers';
+import { fmtDMY } from '../utils/date';
 
 type Priority = 'low' | 'medium' | 'high';
 const STATUSES: { value: string; label: string }[] = [
@@ -21,7 +22,7 @@ const statusLabel = (s: string) => {
   const hit = STATUSES.find(x => x.value && x.value === s.toLowerCase().replace(/-/g, '_'));
   return hit ? hit.label : s.replace(/[_-]/g, ' ');
 };
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const fmtDate = (iso?: string | null) => (iso ? fmtDMY(new Date(iso)) : '—');
 const fileName = getAttachmentDisplayName;
 const MAX_FILE = 10 * 1048576;
 
@@ -196,7 +197,7 @@ export default function Requirements() {
                     <div className="who">{r.title}</div>
                     {r.description && <div className="co" title={r.description}>{r.description.length > 90 ? `${r.description.slice(0, 90)}…` : r.description}</div>}
                     {r.attachmentUrls && r.attachmentUrls.split(',').filter(Boolean).map(u => (
-                      <a key={u} className="co" style={{ display: 'block', color: 'var(--mk-teal)' }} href={encodeURI(u.startsWith("http") ? u : `${API_BASE_URL}${u}`)} download={fileName(u)} target="_blank" rel="noreferrer">{fileName(u)}</a>
+                      <a key={u} className="co" style={{ display: 'block', color: 'var(--mk-teal)' }} href={encodeURI(u.startsWith("http") ? u : `${API_BASE_URL}${u}`)} target="_blank" rel="noreferrer">{fileName(u)}</a>
                     ))}
                   </td>
                   <td>{r.projectName}</td>

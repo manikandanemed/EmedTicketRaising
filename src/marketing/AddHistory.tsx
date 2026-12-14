@@ -4,6 +4,7 @@ import { LeadDetail, buildHistoryForm, mk } from './marketingApi';
 import { useLookups } from './lookupsContext';
 import { MAX_FILE, MAX_FILES, fsize, localNow, showError } from './helpers';
 import { Clip } from './ui';
+import { DateTimeInput } from '../components/DateInput';
 
 const ESignDialog = lazy(() => import('./ESignDialog'));
 
@@ -86,7 +87,7 @@ export default function AddHistory({ lead, onSaved }: { lead: LeadDetail; onSave
       <h2>Add to history</h2>
       <div className="mk-field">
         <label htmlFor="lg-when">When</label>
-        <input type="datetime-local" id="lg-when" value={when} onChange={e => setWhen(e.target.value)} style={{ width: 'auto', alignSelf: 'flex-start' }} />
+        <DateTimeInput  id="lg-when" value={when} onChange={e => setWhen(e.target.value)} style={{ width: 'auto', alignSelf: 'flex-start' }} />
       </div>
       <div className="mk-field">
         <label htmlFor="lg-kind">Type</label>

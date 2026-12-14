@@ -2,24 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import {
-  Clock,
   Loader2,
   AlertTriangle,
   RefreshCw,
-  BarChart3,
-  Briefcase,
-  Bug,
   ArrowRight,
   ChevronRight,
   ChevronLeft,
   ChevronsLeft,
   ChevronsRight,
-  Search,
   Pencil
 } from 'lucide-react';
 import { api, EmployeeDashboardResponseDto, WorkItemDto, EmployeeDropdownDto } from '../services/api';
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useDebounce } from '../hooks/useDebounce';
+import { fmtDMY } from '../utils/date';
+import DateInput from '../components/DateInput';
+import { Ring } from './PmOverview';
+import './pmOverview.css';
 
 export default function EmployeeDashboard() {
   const navigate = useNavigate();
@@ -194,390 +193,242 @@ export default function EmployeeDashboard() {
 
   const { totalAssigned, totalProjects, statusCounts, assignedProjects } = summary;
 
-  // Same validated categorical palette used on the admin Dashboard's Status
-  // Counts panel, so the two dashboards read as one consistent system.
-  const statusCards = [
-    { label: 'Assigned',            value: statusCounts.assigned,             color: '#1baf7a' },
-    { label: 'In-Progress',         value: statusCounts.inProgress,           color: '#eb6834' },
-    { label: 'Completed',           value: statusCounts.completed,            color: '#008300' },
-    { label: 'Testing In-Progress', value: statusCounts.testingInProgress || 0, color: '#0284c7' },
-    { label: 'Bugs',                value: statusCounts.bugs || 0,              color: '#ef4444' },
-    { label: 'Open',                value: statusCounts.open,                 color: '#e34948' },
-    { label: 'Fixed',               value: statusCounts.fixed,                color: '#eda100' },
-    { label: 'Re-Open',             value: statusCounts.reopen,               color: '#e87ba4' },
-    { label: 'Testing Completed',   value: statusCounts.testingCompleted || 0, color: '#10b981' },
-    { label: 'Released',            value: (statusCounts.released || 0) + (statusCounts.closed || 0), color: '#8b5cf6' },
+  const slices = [
+    { label: 'Assigned',            value: statusCounts.assigned,              color: '#0ea5a4' },
+    { label: 'In progress',         value: statusCounts.inProgress,            color: '#f59e0b' },
+    { label: 'Open',                value: statusCounts.open,                  color: '#ef4444' },
+    { label: 'Re-open',             value: statusCounts.reopen,                color: '#0b7285' },
+    { label: 'Testing in-progress', value: statusCounts.testingInProgress || 0, color: '#fb923c' },
+    { label: 'Fixed',               value: statusCounts.fixed,                 color: '#22a06b' },
+    { label: 'Testing completed',   value: statusCounts.testingCompleted || 0, color: '#4cc38a' },
+    { label: 'Completed',           value: statusCounts.completed,             color: '#15803d' },
+    { label: 'Released',            value: (statusCounts.released || 0) + (statusCounts.closed || 0), color: '#6d5df5' },
   ];
+  const bugs = statusCounts.bugs || 0;
+  const doneCount = statusCounts.fixed + (statusCounts.testingCompleted || 0) + statusCounts.completed + (statusCounts.released || 0) + (statusCounts.closed || 0);
+  const activeCount = statusCounts.assigned + statusCounts.inProgress + statusCounts.open + statusCounts.reopen + (statusCounts.testingInProgress || 0);
+  const pct = totalAssigned ? Math.min(100, Math.round((doneCount / totalAssigned) * 100)) : 0;
+  const verdict = pct >= 85 ? 'On track' : pct >= 65 ? 'Steady' : totalAssigned ? 'Needs attention' : 'All clear';
+  const sliceTotal = slices.reduce((a, s) => a + s.value, 0);
+  const hr = new Date().getHours();
+  const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const firstName = (user?.name || '').split(' ')[0] || 'there';
+
+  const CX = 75, CY = 75, R = 59;
+  let acc = -Math.PI / 2;
+  const arcs = slices.filter(s => s.value > 0).map(s => {
+    const a0 = acc, sweep = (s.value / sliceTotal) * Math.PI * 2; acc += sweep;
+    const a1 = a0 + Math.min(sweep, Math.PI * 2 - 0.001);
+    const pt = (a: number) => [CX + R * Math.cos(a), CY + R * Math.sin(a)];
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    return { s, d: `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${sweep > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}` };
+  });
+
+  const statusColors: Record<string, string> = {
+    todo: '#8b889c', pending: '#8b889c', assigned: '#0ea5a4', open: '#ef4444', reopened: '#0b7285', reopen: '#0b7285',
+    in_progress: '#f59e0b', testing_in_progress: '#fb923c', future_release: '#7dd3d1', fixed: '#22a06b',
+    testing_completed: '#4cc38a', completed: '#15803d', closed: '#6d5df5', released: '#6d5df5',
+  };
 
   return (
-    <div className="page-enter">
-      <div className="page-header">
+    <div className="pmo">
+      <div className="pmo-head">
         <div>
-          <h1>Dashboard</h1>
-          <p style={{ color: 'var(--text-muted)' }}>Welcome back, {user?.name}. Here's your work at a glance.</p>
+          <h1>{greet}, {firstName}</h1>
+          <p><b>{activeCount}</b> active items and <b>{bugs}</b> bugs across <b>{totalProjects}</b> products.</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {lastUpdatedAt && (
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              <Clock size={13} />
-              Updated {lastUpdatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-          <button className="btn btn-secondary" onClick={fetchSummary} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-          <button className="btn btn-primary" onClick={() => navigate('/my-works')} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            My Works
-            <ArrowRight size={16} />
-          </button>
+        <div className="pmo-head-actions">
+          {lastUpdatedAt && <span className="pmo-live"><i />Updated {lastUpdatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+          <button className="btn" onClick={() => { fetchSummary(); fetchMyWorkItems(); }}><RefreshCw size={14} />Refresh</button>
+          <button className="btn primary" onClick={() => navigate('/my-works')}>My Works<ArrowRight size={14} /></button>
         </div>
       </div>
 
-      {/* Status Counts */}
-      <div className="glass-panel" style={{ padding: '28px', marginBottom: '28px' }}>
-        <div className="section-header" style={{ marginBottom: '20px', flexWrap: 'wrap', gap: '8px' }}>
-          <div className="section-title">
-            <BarChart3 size={18} color="var(--primary-hover)" />
-            Status Counts
-          </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{totalAssigned} total assigned</span>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '16px' }}>
-          {statusCards.map(s => (
-            <div
-              key={s.label}
-              className="glass-panel"
-              style={{ padding: '16px 18px', borderLeft: `4px solid ${s.color}`, boxShadow: 'var(--shadow-sm)' }}
-            >
-              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
-                {s.label}
-              </div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 700, color: s.color }}>{s.value}</div>
+      <div className="pmo-grid">
+        <section className="pmo-card pmo-hero span-4" aria-label="My progress">
+          <div className="pmo-hero-top">
+            <Ring pct={pct} />
+            <div>
+              <div className="pmo-eyebrow">MY PROGRESS</div>
+              <h3>{verdict}</h3>
+              <p>{pct}% of {totalAssigned} assigned items are resolved or released.</p>
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+          <div className="pmo-mini">
+            <div><b>{activeCount}</b><span>Active</span></div>
+            <div><b>{statusCounts.open + statusCounts.reopen}</b><span>Open / Re-open</span></div>
+            <div><b>{doneCount}</b><span>Done</span></div>
+          </div>
+        </section>
 
-      {/* Assigned Projects */}
-      <div className="glass-panel" style={{ padding: '28px' }}>
-        <div className="section-header" style={{ marginBottom: '20px', flexWrap: 'wrap', gap: '8px' }}>
-          <div className="section-title">
-            <Briefcase size={18} color="var(--secondary)" />
-            My Products
+        <div className="pmo-kpis span-8">
+          <div className="pmo-card pmo-kpi">
+            <div className="txt"><span className="lbl">Assigned to me</span><span className="val">{totalAssigned}</span><span className="meta">{statusCounts.assigned} not started</span></div>
+            <div className="viz pmo-chips"><span className="pmo-chip">{statusCounts.inProgress} in progress</span><span className="pmo-chip">{statusCounts.fixed} fixed</span></div>
           </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{totalProjects} products</span>
-        </div>
-
-        {assignedProjects.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-icon"><Briefcase size={28} /></div>
-            <h3>No products assigned yet.</h3>
-            <p>Products you're assigned to will appear here.</p>
+          <div className="pmo-card pmo-kpi">
+            <div className="txt"><span className="lbl">Products</span><span className="val">{totalProjects}</span><span className="meta">assigned to you</span></div>
+            <div className="viz pmo-chips">{assignedProjects.slice(0, 2).map(p => <span className="pmo-chip" key={p.projectId} title={p.projectName}>{p.projectName}</span>)}{assignedProjects.length > 2 && <span className="pmo-chip">+{assignedProjects.length - 2} more</span>}</div>
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-            {assignedProjects.map(p => (
-              <span
-                key={p.projectId}
-                className="badge badge-assigned"
-                style={{ fontSize: '0.85rem', padding: '8px 14px' }}
-              >
-                {p.projectName}
-              </span>
-            ))}
+          <div className="pmo-card pmo-kpi">
+            <div className="txt"><span className="lbl">Bugs</span><span className="val">{bugs}</span><span className="meta red">{statusCounts.open + statusCounts.reopen} open / re-open</span></div>
+            <div className="viz pmo-chips"><span className="pmo-chip">{statusCounts.testingInProgress || 0} in testing</span></div>
           </div>
-        )}
-      </div>
-
-      {/* ====== ALL WORK ITEMS OF PROJECT ====== */}
-      <div className="glass-panel" style={{ padding: '28px', marginTop: '28px' }}>
-        <div className="section-header" style={{ marginBottom: '20px', flexWrap: 'wrap', gap: '8px' }}>
-          <div className="section-title">
-            <Bug size={18} color="var(--danger)" />
-            All Work Items of Project
+          <div className="pmo-card pmo-kpi">
+            <div className="txt"><span className="lbl">Completed</span><span className="val">{doneCount}</span><span className="meta grn">{pct}% of my work</span></div>
+            <div className="viz pmo-chips"><span className="pmo-chip">{(statusCounts.released || 0) + (statusCounts.closed || 0)} released</span></div>
           </div>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            {myWorkItemsTotalCount} items
-            {myWorkItemsLoading && <Loader2 size={14} className="spinner" style={{ color: 'var(--primary)', marginLeft: '8px', verticalAlign: 'middle' }} />}
-          </span>
         </div>
 
-        {/* Filter bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: '220px' }}>
-            <Search size={15} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-            <input
-              type="text"
-              className="form-input"
-              placeholder="Search title or USE-BUG-001..."
-              value={workItemsSearch}
-              onChange={(e) => setWorkItemsSearch(e.target.value)}
-              style={{ paddingLeft: '12px', height: '38px', fontSize: '0.85rem' }}
-            />
+        <section className="pmo-card span-5" aria-label="Status mix">
+          <div className="pmo-card-head"><h2>Status mix</h2></div>
+          <div className="pmo-donut">
+            <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="My items by status">
+              {arcs.map(({ s, d }) => <path key={s.label} d={d} fill="none" stroke={s.color} strokeWidth="16" style={{ cursor: 'default' }}><title>{s.label}: {s.value}</title></path>)}
+              {!arcs.length && <circle cx={CX} cy={CY} r={R} fill="none" stroke="var(--line)" strokeWidth="16" />}
+              <text x={CX} y={CY + 3} textAnchor="middle" fontSize="26" fontWeight="700" fill="var(--ink)" letterSpacing="-1">{sliceTotal}</text>
+              <text x={CX} y={CY + 19} textAnchor="middle" fontSize="10" fill="var(--ink-3)">total</text>
+            </svg>
+            <div className="pmo-legend">
+              {slices.map(s => (
+                <button key={s.label} type="button" tabIndex={-1} className={s.value ? '' : 'zero'} style={{ cursor: 'default' }}>
+                  <i style={{ background: s.color }} />{s.label}<em>{s.value}</em>
+                </button>
+              ))}
+            </div>
           </div>
-          <select
-            className="form-select"
-            value={workItemsStatus}
-            onChange={(e) => setWorkItemsStatus(e.target.value)}
-            style={{ width: '160px', height: '38px', paddingTop: 0, paddingBottom: 0, paddingRight: '30px', paddingLeft: '12px', fontSize: '0.85rem' }}
-          >
-            <option value="all">All Statuses</option>
-            <option value="todo">To Do</option>
-            <option value="assigned">Assigned</option>
-            <option value="in_progress">In Progress</option>
-            <option value="reopened">Reopened</option>
-            <option value="future_release">Future Release</option>
-            <option value="fixed">Fixed</option>
-            <option value="completed">Completed</option>
-            <option value="closed">Closed</option>
-          </select>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <input
-              type="date"
-              className="form-input"
-              value={workItemsFromDueDate}
-              max={workItemsToDueDate || undefined}
-              onChange={(e) => setWorkItemsFromDueDate(e.target.value)}
-              title="From due date"
-              style={{ width: '145px', height: '38px', cursor: 'pointer', padding: '0 8px', fontSize: '0.85rem' }}
-            />
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>to</span>
-            <input
-              type="date"
-              className="form-input"
-              value={workItemsToDueDate}
-              min={workItemsFromDueDate || undefined}
-              onChange={(e) => setWorkItemsToDueDate(e.target.value)}
-              title="To due date"
-              style={{ width: '145px', height: '38px', cursor: 'pointer', padding: '0 8px', fontSize: '0.85rem' }}
-            />
-          </div>
-          {hasWorkItemFilters && (
-            <button
-              type="button"
-              onClick={clearWorkItemFilters}
-              style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem' }}
-            >
-              Clear
-            </button>
+        </section>
+
+        <section className="pmo-card span-7" aria-label="My products">
+          <div className="pmo-card-head"><h2>My products<span className="pmo-sub">{totalProjects} assigned</span></h2></div>
+          {assignedProjects.length === 0 ? (
+            <div className="pmo-empty">No products assigned yet. Products you're assigned to will appear here.</div>
+          ) : (
+            <div className="pmo-team">
+              {assignedProjects.map(p => (
+                <button key={p.projectId} type="button" className="pmo-emp" onClick={() => navigate('/products')}>
+                  <div className="pmo-emp-top">
+                    <span className="pmo-av sq" style={{ background: '#5b4cf0' }}>{p.projectName.slice(0, 2).toUpperCase()}</span>
+                    <div><b title={p.projectName}>{p.projectName}</b><small>Open product</small></div>
+                  </div>
+                </button>
+              ))}
+            </div>
           )}
-        </div>
+        </section>
 
-        {/* Work Items Table */}
-        {myWorkItems.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            {myWorkItemsLoading ? 'Loading...' : 'No work items found matching your filters.'}
+        <section className="pmo-card span-12" aria-label="Work items">
+          <div className="pmo-card-head">
+            <h2>All work items of my products<span className="pmo-sub">{myWorkItemsTotalCount} items</span>
+              {myWorkItemsLoading && <Loader2 size={14} className="spin" style={{ marginLeft: 8, verticalAlign: 'middle', color: 'var(--accent)' }} />}</h2>
+            <div className="pmo-tools">
+              <input className="pmo-search" style={{ width: 230 }} placeholder="Search title or USE-BUG-001…" aria-label="Search work items"
+                value={workItemsSearch} onChange={e => setWorkItemsSearch(e.target.value)} />
+              <select className="pmo-sel" value={workItemsStatus} onChange={e => setWorkItemsStatus(e.target.value)} aria-label="Status">
+                <option value="all">All statuses</option>
+                <option value="todo">To Do</option>
+                <option value="assigned">Assigned</option>
+                <option value="in_progress">In Progress</option>
+                <option value="reopened">Reopened</option>
+                <option value="future_release">Future Release</option>
+                <option value="fixed">Fixed</option>
+                <option value="completed">Completed</option>
+                <option value="closed">Closed</option>
+              </select>
+              <span className="pmo-date">
+                <DateInput aria-label="From due date" value={workItemsFromDueDate} max={workItemsToDueDate || undefined} onChange={e => setWorkItemsFromDueDate(e.target.value)} />
+                <span style={{ color: 'var(--ink-3)' }}>to</span>
+                <DateInput aria-label="To due date" value={workItemsToDueDate} min={workItemsFromDueDate || undefined} onChange={e => setWorkItemsToDueDate(e.target.value)} />
+              </span>
+              {hasWorkItemFilters && <button className="pmo-link" onClick={clearWorkItemFilters}>Clear</button>}
+            </div>
           </div>
-        ) : (
-          <div className="table-container">
-            <table className="custom-table">
-              <thead>
-                <tr>
-                  <th>Work ID</th>
-                  <th>Title</th>
-                  <th>Client</th>
-                  <th>Product</th>
-                  <th>Module</th>
-                  <th>Type</th>
-                  <th>Issue Type</th>
-                  <th>Severity</th>
-                  <th>Priority</th>
-                  <th>Team</th>
-                  <th>Raised By</th>
-                  <th>Assigned To</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Due Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {myWorkItems.map(item => {
-                  const statusColors: Record<string, { color: string; bg: string }> = {
-                    todo:           { color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
-                    pending:        { color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
-                    assigned:       { color: '#38bdf8', bg: 'rgba(56,189,248,0.12)' },
-                    open:           { color: '#f87171', bg: 'rgba(248,113,113,0.12)' },
-                    reopened:       { color: '#f87171', bg: 'rgba(248,113,113,0.12)' },
-                    in_progress:    { color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
-                    future_release: { color: '#a78bfa', bg: 'rgba(167,139,250,0.12)' },
-                    fixed:          { color: '#34d399', bg: 'rgba(52,211,153,0.12)' },
-                    completed:      { color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
-                    closed:         { color: '#64748b', bg: 'rgba(100,116,139,0.12)' },
-                  };
-                  const sc = statusColors[item.status?.toLowerCase()] || { color: 'var(--text-muted)', bg: 'transparent' };
-                  return (
-                    <tr key={item.id}>
-                      <td 
-                        style={{ fontWeight: 700, color: 'var(--primary)', fontSize: '0.82rem', cursor: 'pointer', textDecoration: 'underline' }}
-                        onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
-                        title="Click to view details"
-                      >
-                        {item.workNumber}
-                      </td>
-                      <td style={{ fontWeight: 600, minWidth: '160px' }}>
-                        {editingTitleId === item.id ? (
-                          <input
-                            type="text"
-                            className="form-input"
-                            value={editingTitleValue}
-                            autoFocus
-                            onChange={(e) => setEditingTitleValue(e.target.value)}
-                            onBlur={() => saveTitle(item.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveTitle(item.id);
-                              if (e.key === 'Escape') cancelEditTitle();
-                            }}
-                            style={{ padding: '4px 8px', fontSize: '0.85rem', height: 'auto', width: '100%', minWidth: '160px' }}
-                          />
-                        ) : (
-                          <span
-                            onClick={() => startEditTitle(item)}
-                            title="Click to edit title"
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
-                          >
-                            {item.title}
-                            <Pencil size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ fontSize: '0.82rem' }}>{item.clientName || '-'}</td>
-                      <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{item.productName || item.projectName || '-'}</td>
-                      <td style={{ fontSize: '0.82rem' }}>{item.moduleName || '-'}</td>
-                      <td style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{item.workType || '-'}</td>
-                      <td style={{ fontSize: '0.82rem' }}>{item.issueType || '-'}</td>
-                      <td style={{ fontSize: '0.82rem' }}>{item.severity || '-'}</td>
-                      <td style={{ fontSize: '0.82rem', textTransform: 'capitalize' }}>{item.priority || '-'}</td>
-                      <td style={{ fontSize: '0.82rem' }}>{item.team || '-'}</td>
-                      <td style={{ fontSize: '0.85rem' }}>{item.createdBy || '-'}</td>
-                      <td style={{ fontSize: '0.85rem' }}>
-                        <select
-                          className="form-select"
-                          value={item.assignedToUserId?.toString() || ''}
-                          onChange={(e) => handleAssigneeChange(item.id, e.target.value)}
-                          style={{ padding: '4px 8px', fontSize: '0.82rem', height: 'auto', minWidth: '120px' }}
-                        >
-                          <option value="">Unassigned</option>
-                          {employees.map((emp) => (
-                            <option key={emp.id} value={emp.id}>
-                              {emp.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <select
-                          className="form-select"
-                          value={normalizeWorkItemStatus(item.status)}
-                          onChange={(e) => handleStatusChange(item.id, e.target.value)}
-                          style={{
-                            padding: '4px 8px',
-                            fontSize: '0.78rem',
-                            height: 'auto',
-                            minWidth: '110px',
-                            backgroundColor: sc.bg,
-                            color: sc.color,
-                            fontWeight: 700,
-                            borderColor: sc.color
-                          }}
-                        >
-                          <option value="assigned">Assigned</option>
-                          <option value="open">Open</option>
-                          <option value="reopened">REOPENED</option>
-                          <option value="in_progress">In-progress</option>
-                          <option value="future_release">Future release</option>
-                          <option value="fixed">Fixed</option>
-                          <option value="completed">Completed</option>
-                          <option value="closed">CLOSED</option>
-                        </select>
-                      </td>
-                      <td style={{ fontSize: '0.82rem' }}>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                      <td style={{ fontSize: '0.82rem' }}>
-                        <input
-                          type="date"
-                          className="form-input"
-                          value={item.dueDate ? item.dueDate.split('T')[0] : ''}
-                          onChange={(e) => handleDueDateChange(item.id, e.target.value)}
-                          style={{ padding: '4px 8px', fontSize: '0.82rem', height: 'auto', width: '115px' }}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
 
-        {/* Pagination */}
-        {myWorkItemsTotalCount > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', marginTop: '20px', borderTop: '1px solid var(--border-soft)', paddingTop: '16px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Showing <strong style={{ color: 'var(--text-secondary)' }}>{(myWorkItemsPage - 1) * MY_WORKITEMS_PAGE_SIZE + 1}</strong>
-              {'–'}
-              <strong style={{ color: 'var(--text-secondary)' }}>{Math.min(myWorkItemsPage * MY_WORKITEMS_PAGE_SIZE, myWorkItemsTotalCount)}</strong>
-              {' of '}
-              <strong style={{ color: 'var(--text-secondary)' }}>{myWorkItemsTotalCount}</strong> items
-            </span>
+          {myWorkItems.length === 0 ? (
+            <div className="pmo-empty">{myWorkItemsLoading ? 'Loading…' : 'No work items found matching your filters.'}</div>
+          ) : (
+            <div className="pmo-tbl-wrap">
+              <table className="pmo-tbl">
+                <thead>
+                  <tr>
+                    <th>Work ID</th><th>Title</th><th>Client</th><th>Product</th><th>Module</th><th>Type</th><th>Issue type</th>
+                    <th>Severity</th><th>Priority</th><th>Team</th><th>Raised by</th><th>Assigned to</th><th>Status</th><th>Created</th><th>Due date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {myWorkItems.map(item => {
+                    const col = statusColors[item.status?.toLowerCase()] || 'var(--ink-3)';
+                    return (
+                      <tr key={item.id}>
+                        <td className="id" onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)} title="Click to view details">{item.workNumber}</td>
+                        <td className="ttl">
+                          {editingTitleId === item.id ? (
+                            <input type="text" className="pmo-search" style={{ width: '100%', minWidth: 160 }} value={editingTitleValue} autoFocus
+                              onChange={e => setEditingTitleValue(e.target.value)} onBlur={() => saveTitle(item.id)}
+                              onKeyDown={e => { if (e.key === 'Enter') saveTitle(item.id); if (e.key === 'Escape') cancelEditTitle(); }} />
+                          ) : (
+                            <span onClick={() => startEditTitle(item)} title="Click to edit title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                              {item.title}<Pencil size={12} style={{ color: 'var(--ink-3)', flexShrink: 0 }} />
+                            </span>
+                          )}
+                        </td>
+                        <td>{item.clientName || '-'}</td>
+                        <td className="mut">{item.productName || item.projectName || '-'}</td>
+                        <td>{item.moduleName || '-'}</td>
+                        <td className="mut">{item.workType || '-'}</td>
+                        <td>{item.issueType || '-'}</td>
+                        <td>{item.severity || '-'}</td>
+                        <td style={{ textTransform: 'capitalize' }}>{item.priority || '-'}</td>
+                        <td>{item.team || '-'}</td>
+                        <td>{item.createdBy || '-'}</td>
+                        <td>
+                          <select className="pmo-sel" value={item.assignedToUserId?.toString() || ''} onChange={e => handleAssigneeChange(item.id, e.target.value)} aria-label="Assignee" style={{ height: 28, minWidth: 120 }}>
+                            <option value="">Unassigned</option>
+                            {employees.map(emp => <option key={emp.id} value={emp.id}>{emp.name}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <select className="pmo-sel pmo-stsel" value={normalizeWorkItemStatus(item.status)} onChange={e => handleStatusChange(item.id, e.target.value)} aria-label="Status"
+                            style={{ color: col, borderColor: col }}>
+                            <option value="assigned">Assigned</option>
+                            <option value="open">Open</option>
+                            <option value="reopened">Reopened</option>
+                            <option value="in_progress">In-progress</option>
+                            <option value="future_release">Future release</option>
+                            <option value="fixed">Fixed</option>
+                            <option value="completed">Completed</option>
+                            <option value="closed">Closed</option>
+                          </select>
+                        </td>
+                        <td className="mut">{fmtDMY(new Date(item.createdAt))}</td>
+                        <td>
+                          <DateInput className="pmo-dt" value={item.dueDate ? item.dueDate.split('T')[0] : ''} onChange={e => handleDueDateChange(item.id, e.target.value)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-            {myWorkItemsTotalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setMyWorkItemsPage(1)}
-                  disabled={myWorkItemsPage === 1}
-                  title="First page"
-                  style={{ padding: '6px 8px' }}
-                >
-                  <ChevronsLeft size={15} />
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setMyWorkItemsPage(prev => Math.max(prev - 1, 1))}
-                  disabled={myWorkItemsPage === 1}
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 10px', fontSize: '0.82rem' }}
-                >
-                  <ChevronLeft size={14} />
-                  Prev
-                </button>
-
-                {getPageNumbers(myWorkItemsPage, myWorkItemsTotalPages).map((p, idx) =>
-                  p === 'ellipsis' ? (
-                    <span key={`ellipsis-${idx}`} style={{ padding: '0 4px', color: 'var(--text-muted)', fontSize: '0.82rem' }}>&hellip;</span>
-                  ) : (
-                    <button
-                      key={p}
-                      onClick={() => setMyWorkItemsPage(p)}
-                      className={p === myWorkItemsPage ? 'btn btn-primary' : 'btn btn-secondary'}
-                      style={{ minWidth: '34px', height: '34px', padding: 0, fontSize: '0.82rem', fontWeight: p === myWorkItemsPage ? 700 : 500 }}
-                    >
-                      {p}
-                    </button>
-                  )
-                )}
-
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setMyWorkItemsPage(prev => Math.min(prev + 1, myWorkItemsTotalPages))}
-                  disabled={myWorkItemsPage === myWorkItemsTotalPages}
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 10px', fontSize: '0.82rem' }}
-                >
-                  Next
-                  <ChevronRight size={14} />
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => setMyWorkItemsPage(myWorkItemsTotalPages)}
-                  disabled={myWorkItemsPage === myWorkItemsTotalPages}
-                  title="Last page"
-                  style={{ padding: '6px 8px' }}
-                >
-                  <ChevronsRight size={15} />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+          {myWorkItemsTotalCount > 0 && (
+            <div className="pmo-pg">
+              <span>Showing {(myWorkItemsPage - 1) * MY_WORKITEMS_PAGE_SIZE + 1}–{Math.min(myWorkItemsPage * MY_WORKITEMS_PAGE_SIZE, myWorkItemsTotalCount)} of {myWorkItemsTotalCount}</span>
+              {myWorkItemsTotalPages > 1 && (
+                <nav aria-label="Pagination">
+                  <button onClick={() => setMyWorkItemsPage(1)} disabled={myWorkItemsPage === 1} aria-label="First page"><ChevronsLeft size={14} /></button>
+                  <button onClick={() => setMyWorkItemsPage(p => Math.max(p - 1, 1))} disabled={myWorkItemsPage === 1} aria-label="Previous page"><ChevronLeft size={14} /></button>
+                  {getPageNumbers(myWorkItemsPage, myWorkItemsTotalPages).map((p, idx) =>
+                    p === 'ellipsis' ? <span key={`e${idx}`}>…</span>
+                      : <button key={p} className={p === myWorkItemsPage ? 'cur' : ''} onClick={() => setMyWorkItemsPage(p)}>{p}</button>)}
+                  <button onClick={() => setMyWorkItemsPage(p => Math.min(p + 1, myWorkItemsTotalPages))} disabled={myWorkItemsPage === myWorkItemsTotalPages} aria-label="Next page"><ChevronRight size={14} /></button>
+                  <button onClick={() => setMyWorkItemsPage(myWorkItemsTotalPages)} disabled={myWorkItemsPage === myWorkItemsTotalPages} aria-label="Last page"><ChevronsRight size={14} /></button>
+                </nav>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import {
 } from '../services/api';
 import { useAuth } from '../App';
 import { toast } from '../services/toast';
+import { fmtDMY, fmtDMYTime } from '../utils/date';
 import {
   Bug, ArrowLeft, CheckCircle2, Clock, AlertCircle,
   FileImage, MessageSquare, Send, Calendar, User,
@@ -341,7 +342,7 @@ export default function BugDetails() {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
                       <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{c.postedBy}</span>
-                      <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{new Date(c.createdAt).toLocaleString()}</span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{fmtDMYTime(c.createdAt)}</span>
                     </div>
                     <p style={{ margin: 0, color: 'var(--text-muted)', lineHeight: 1.6, fontSize: '0.9rem' }}>{c.message}</p>
                   </div>
@@ -415,7 +416,7 @@ export default function BugDetails() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', flexWrap: 'wrap' }}>
                 <Calendar size={14} color="var(--text-muted)" />
                 <span style={{ color: 'var(--text-muted)' }}>Reported:</span>
-                <span>{new Date(bug.createdAt).toLocaleDateString()}</span>
+                <span>{fmtDMY(new Date(bug.createdAt))}</span>
               </div>
               {bug.raisedBuild && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', flexWrap: 'wrap' }}>
@@ -435,14 +436,14 @@ export default function BugDetails() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', flexWrap: 'wrap' }}>
                   <CheckCircle2 size={14} color="#22c55e" />
                   <span style={{ color: 'var(--text-muted)' }}>Fixed Date:</span>
-                  <span style={{ color: '#22c55e', fontWeight: 600 }}>{new Date(bug.fixedAt).toLocaleDateString()}</span>
+                  <span style={{ color: '#22c55e', fontWeight: 600 }}>{fmtDMY(new Date(bug.fixedAt))}</span>
                 </div>
               )}
               {bug.closedAt && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', flexWrap: 'wrap' }}>
                   <CheckCircle2 size={14} color="#6b7280" />
                   <span style={{ color: 'var(--text-muted)' }}>Closed:</span>
-                  <span style={{ color: '#6b7280' }}>{new Date(bug.closedAt).toLocaleDateString()}</span>
+                  <span style={{ color: '#6b7280' }}>{fmtDMY(new Date(bug.closedAt))}</span>
                 </div>
               )}
             </div>

@@ -10,8 +10,9 @@ import { LeadImport } from './marketingApi';
 import { fsize, when } from './helpers';
 import { useImportDownload } from './ImportHistory';
 import { Preview } from './Queue';
+import { fmtDMY } from '../utils/date';
 
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDate = (iso?: string | null) => (iso ? fmtDMY(new Date(iso)) : '');
 
 /** Archived leads, latest first. Read-only apart from Restore. */
 function LeadsPanel() {

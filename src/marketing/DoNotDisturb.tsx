@@ -6,8 +6,9 @@ import { refreshCounts } from './counts';
 import { showError, useLoad } from './helpers';
 import { ConfirmDlg, DndBadge, ErrorBox, Loading, Spinner } from './ui';
 import { Preview } from './Queue';
+import { fmtDMY } from '../utils/date';
 
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const fmtDate = (iso?: string | null) => (iso ? fmtDMY(new Date(iso)) : '');
 
 /** Team-wide Do Not Disturb list, newest first. Read-only apart from Remove from DND. */
 export default function DoNotDisturb() {

@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { api, WorkItemDto, BugDto, API_BASE_URL, ClientDto, ProductDto, ModuleDto, SoftwareBuildDto } from '../services/api';
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
+import { fmtDMY } from '../utils/date';
+import DateInput from '../components/DateInput';
 
 export default function MyWorks() {
   const navigate = useNavigate();
@@ -561,6 +563,7 @@ export default function MyWorks() {
         search: searchQuery || undefined,
         workType: workTypeFilter !== 'all' ? workTypeFilter : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
+        projectId: exportProjectId ? Number(exportProjectId) : undefined,
       });
       if (res.success) {
         setTasks(res.data.items);
@@ -580,14 +583,14 @@ export default function MyWorks() {
   // Reset page to 1 when task filters change
   useEffect(() => {
     setTaskPage(1);
-  }, [debouncedSearchQuery, statusFilters, dateFilter, workTypeFilter, priorityFilter]);
+  }, [debouncedSearchQuery, statusFilters, dateFilter, workTypeFilter, priorityFilter, exportProjectId]);
 
   // Re-fetch tasks when page or filters change (but skip initial mount — fetchData handles it)
   const isFirstRender = React.useRef(true);
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return; }
     fetchTasks();
-  }, [taskPage, debouncedSearchQuery, statusFilters, dateFilter, workTypeFilter, priorityFilter]);
+  }, [taskPage, debouncedSearchQuery, statusFilters, dateFilter, workTypeFilter, priorityFilter, exportProjectId]);
 
   if (loading) {
     return (
@@ -632,7 +635,7 @@ export default function MyWorks() {
             onChange={(e) => setExportProjectId(e.target.value === '' ? '' : Number(e.target.value))}
             style={{ padding: '0 14px', fontSize: '0.9rem', height: '42px', minWidth: '180px', maxWidth: '240px', cursor: 'pointer' }}
           >
-            <option value="">Select project…</option>
+            <option value="">All projects</option>
             {projects.map((p: any) => (
               <option key={p.id} value={p.id}>{p.name} ({p.projectNumber})</option>
             ))}
@@ -812,9 +815,7 @@ export default function MyWorks() {
 
         {/* Date Filter */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <input
-            type="date"
-            className="form-input"
+          <DateInput className="form-input"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
             style={{
@@ -997,12 +998,10 @@ export default function MyWorks() {
                               {!item.raisedBuild && !item.fixedBuild && <span>—</span>}
                             </div>
                           </td>
-                          <td>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                          <td>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                          <td>{fmtDMY(new Date(item.createdAt))}</td>
+                          <td>{item.updatedAt ? fmtDMY(new Date(item.updatedAt)) : fmtDMY(new Date(item.createdAt))}</td>
                           <td>
-                            <input
-                              type="date"
-                              className="form-input"
+                            <DateInput className="form-input"
                               value={item.dueDate ? item.dueDate.substring(0, 10) : ''}
                               onChange={(e) => handleInlineDueDateChange(item.id, e.target.value)}
                               style={{ padding: '4px 8px', fontSize: '0.82rem', width: 'auto', height: 'auto', borderRadius: '4px' }}
@@ -1019,7 +1018,7 @@ export default function MyWorks() {
                               >
                                 View
                               </button>
-                              {item.createdByUserId === user?.userId && (
+                              {(item.createdByUserId === user?.userId || item.assignedToUserId === user?.userId) && (
                                 <>
                                   <button
                                     type="button"
@@ -1173,9 +1172,9 @@ export default function MyWorks() {
                             {!item.raisedBuild && !item.fixedBuild && <span>—</span>}
                           </div>
                         </td>
-                        <td>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                        <td>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                        <td>{item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '-'}</td>
+                        <td>{fmtDMY(new Date(item.createdAt))}</td>
+                        <td>{fmtDMY(new Date(item.createdAt))}</td>
+                        <td>{item.dueDate ? fmtDMY(new Date(item.dueDate)) : '-'}</td>
                       </tr>
                     );
                   })}
@@ -1649,9 +1648,8 @@ export default function MyWorks() {
                 {/* Start Date */}
                 <div className="form-group">
                   <label htmlFor="funcStartDate">Start date</label>
-                  <input
-                    id="funcStartDate"
-                    type="date"
+                  <DateInput id="funcStartDate"
+
                     className="form-input"
                     value={functionalStartDate}
                     onChange={(e) => setFunctionalStartDate(e.target.value)}
@@ -1664,9 +1662,8 @@ export default function MyWorks() {
                 {/* Due Date */}
                 <div className="form-group">
                   <label htmlFor="funcDueDate">Due date</label>
-                  <input
-                    id="funcDueDate"
-                    type="date"
+                  <DateInput id="funcDueDate"
+
                     className="form-input"
                     value={functionalDueDate}
                     onChange={(e) => setFunctionalDueDate(e.target.value)}
@@ -1800,7 +1797,7 @@ export default function MyWorks() {
                               fontSize: '0.78rem'
                             }}
                           >
-                            <a href={encodeURI(`${API_BASE_URL}${url}`)} download={fileName} target="_blank" rel="noopener noreferrer" title={fileName} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
+                            <a href={encodeURI(`${API_BASE_URL}${url}`)} target="_blank" rel="noopener noreferrer" title={fileName} style={{ color: 'var(--primary)', textDecoration: 'none', fontWeight: 600 }}>
                               📎 {fileName.length > 15 ? fileName.substring(0, 12) + '...' : fileName}
                             </a>
                             <button
@@ -1955,7 +1952,7 @@ export default function MyWorks() {
                 </div>
                 <div className="form-group" style={{ margin: 0 }}>
                   <label style={{ fontWeight: 700, fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Due Date</label>
-                  <input type="date" className="form-input" value={editTaskDueDate} onChange={e => setEditTaskDueDate(e.target.value)} />
+                  <DateInput className="form-input" value={editTaskDueDate} onChange={e => setEditTaskDueDate(e.target.value)} />
                 </div>
               </div>
 

@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { PendingFile } from './AddHistory';
 import { MAX_FILE } from './helpers';
 import { Clip, Dlg } from './ui';
+import { fmtDMYTime } from '../utils/date';
 
 const SIG_FONT = `"Dancing Script","Segoe Script","Brush Script MT","Lucida Handwriting","Apple Chancery",cursive`;
 const SIG_W = 0.26; // signature width as a share of the page width
@@ -252,7 +253,7 @@ export default function ESignDialog({ files, onAdd, onClose, onSigned }: Props) 
     setBusy(true);
     try {
       const at = new Date();
-      const capt = `Signed by ${nm} · ${at.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+      const capt = `Signed by ${nm} · ${fmtDMYTime(at)}`;
       // the signature with a caption underneath, drawn as one image so any language works
       const stamp = document.createElement('canvas');
       const fs = Math.max(18, Math.round(img.height * 0.16));

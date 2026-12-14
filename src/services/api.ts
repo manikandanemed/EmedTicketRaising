@@ -156,6 +156,7 @@ export interface EmployeeFullDto {
   isActive: boolean;
   createdAt: string;
   userType?: string;
+  profilePicture?: string | null;
 }
 
 export interface BugDto {
@@ -449,22 +450,56 @@ export async function request<T>(
   return json as ApiResponse<T>;
 }
 
+const EXPORT_COLUMNS = new Set([
+  'Code', 'Title', 'Description', 'Status', 'Priority', 'WorkType', 'AssignedTo', 'CreatedBy',
+  'ProjectName', 'ModuleName', 'EpicName', 'RaisedBuild', 'FixedBuild', 'Labels', 'Team',
+  'DueDate', 'StartDate', 'CreatedAt', 'UpdatedAt',
+]);
+const EXPORT_ID_KEYS = new Set(['projectId', 'employeeId', 'moduleId', 'clientId']);
+const EXPORT_DATE_KEYS = new Set(['fromDate', 'toDate']);
+
+/** Clean query string: drops "all"/"undefined"/""/NaN; validates ids, dates (yyyy-MM-dd) and columns. */
+function buildExportQuery(params: Record<string, string | number | undefined>): URLSearchParams {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([key, raw]) => {
+    if (raw === undefined || raw === null) return;
+    let value = String(raw).trim();
+    if (value === '' || /^(all|undefined|null|nan)$/i.test(value)) return;
+
+    if (EXPORT_ID_KEYS.has(key)) {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n <= 0) return;
+      value = String(n);
+    } else if (EXPORT_DATE_KEYS.has(key)) {
+      const m = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+      if (!m) return;
+      value = m[1];
+    } else if (key === 'columns') {
+      const cols = value.split(',').map(c => c.trim()).filter(c => EXPORT_COLUMNS.has(c));
+      if (cols.length === 0) return;
+      value = cols.join(',');
+    } else if (key === 'status') {
+      const parts = value.split(',').map(c => c.trim()).filter(c => c && !/^(all|undefined|null)$/i.test(c));
+      if (parts.length === 0) return;
+      value = parts.join(',');
+    }
+    q.set(key, value);
+  });
+  return q;
+}
+
 async function requestCsvExport(
   url: string,
   params: Record<string, string | number | undefined>
 ): Promise<{ blob: Blob; filename: string | null }> {
-  const q = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      q.set(key, String(value));
-    }
-  });
+  const q = buildExportQuery(params);
 
   const token = localStorage.getItem('token');
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(`${API_BASE_URL}${url}?${q}`, { headers });
+  const qs = q.toString();
+  const res = await fetch(`${API_BASE_URL}${url}${qs ? `?${qs}` : ''}`, { headers });
 
   if (res.status === 401) {
     localStorage.removeItem('token');
@@ -473,7 +508,19 @@ async function requestCsvExport(
     throw new Error('Unauthorized');
   }
   if (!res.ok) {
-    throw new Error(`Export failed with status ${res.status}`);
+    // Surface the server's message (JSON {message}/ProblemDetails or plain text), not just the status.
+    let detail = '';
+    try {
+      const text = await res.text();
+      try {
+        const j = JSON.parse(text);
+        detail = j?.message || j?.Message || j?.detail || j?.title
+          || (j?.errors ? Object.values(j.errors).flat().join('; ') : '') || '';
+      } catch {
+        detail = text.trim().slice(0, 300);
+      }
+    } catch { /* ignore */ }
+    throw new Error(detail ? `Export failed (${res.status}): ${detail}` : `Export failed with status ${res.status}`);
   }
 
   const disposition = res.headers.get('content-disposition');
@@ -657,7 +704,7 @@ export const api = {
 
 
   // Paginated + filtered employee work items
-  getMyWorkItemsPaged: (params: { page?: number; pageSize?: number; status?: string; dueDate?: string; search?: string; workType?: string; priority?: string } = {}) => {
+  getMyWorkItemsPaged: (params: { page?: number; pageSize?: number; status?: string; dueDate?: string; search?: string; workType?: string; priority?: string; projectId?: number } = {}) => {
     const q = new URLSearchParams();
     if (params.page) q.set('page', String(params.page));
     if (params.pageSize) q.set('pageSize', String(params.pageSize));
@@ -666,6 +713,7 @@ export const api = {
     if (params.search) q.set('search', params.search);
     if (params.workType) q.set('workType', params.workType);
     if (params.priority) q.set('priority', params.priority);
+    if (params.projectId) q.set('projectId', String(params.projectId));
     return request<PagedResult<WorkItemDto>>(`/api/project/workitems/myworks/paged?${q}`);
   },
 
@@ -903,8 +951,8 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  getBuildsByProject: (projectId?: number | null) =>
-    projectId ? request<SoftwareBuildDto[]>(`/api/project/${projectId}/builds`) : Promise.resolve({ success: true, message: '', data: [] as SoftwareBuildDto[] }),
+  getBuildsByProject: (projectId?: number | null, includeInactive = false) =>
+    projectId ? request<SoftwareBuildDto[]>(`/api/project/${projectId}/builds${includeInactive ? '?includeInactive=true' : ''}`) : Promise.resolve({ success: true, message: '', data: [] as SoftwareBuildDto[] }),
 
   createBuild: (buildNumber: string, projectId: number) =>
     request<SoftwareBuildDto>('/api/project/builds', {

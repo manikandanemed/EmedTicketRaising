@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../services/toast';
 import { Attachment, NO_ACCESS, Temperature, describeError, isForbidden, mk } from './marketingApi';
+import { fmtDMYTime } from '../utils/date';
 
 // ---------- formatting ----------
 export const ago = (iso: string): string => {
@@ -12,7 +13,7 @@ export const ago = (iso: string): string => {
   return `${Math.round(h / 24)} d`;
 };
 export const when = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  fmtDMYTime(new Date(iso));
 export const fsize = (b: number): string => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 export const tempColor = (t: Temperature | string) => (t === 'Hot' ? 'var(--mk-red)' : t === 'Warm' ? 'var(--mk-amber)' : 'var(--mk-blue)');
 export const isClosed = (stage: string) => stage === 'Closed';

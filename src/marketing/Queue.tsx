@@ -10,6 +10,7 @@ import { ago, showError, useLoad } from './helpers';
 import { ConfirmDlg, DndBadge, DndDlg, DndIcon, DndNotice, Dlg, ErrorBox, HistoryItem, ImportedData, Loading, ScoreBar, Spinner, StagePill } from './ui';
 import { AddLeadDlg } from './AddLeadDlg';
 import { ImportHistory } from './ImportHistory';
+import DateInput from '../components/DateInput';
 
 type SortKey = 'name' | 'score' | 'emails' | 'created' | 'lastContact';
 const SORTABLE: { key?: SortKey; label: string }[] = [
@@ -374,7 +375,7 @@ const EditDateDlg: React.FC<{
         <h2 style={{ fontSize: 18, margin: 0 }}>{lead.name}</h2>
         <label style={{ display: 'grid', gap: 6 }}>
           <span>Date</span>
-          <input type="date" value={date} max={today} autoFocus disabled={saving} onChange={e => setDate(e.target.value)}
+          <DateInput value={date} max={today} autoFocus disabled={saving} onChange={e => setDate(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
         </label>
         {err && <p role="alert" style={{ margin: 0, color: 'var(--mk-danger, #b42318)' }}>{err}</p>}

@@ -24,6 +24,9 @@ import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
 import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
+import { fmtDMY } from '../utils/date';
+import DateInput from '../components/DateInput';
+import './projectDetails.css';
 import { 
   Briefcase, 
   Plus, 
@@ -53,7 +56,8 @@ import {
   RefreshCw,
   Users,
   UserPlus,
-  Check
+  Check,
+  ChevronDown
 } from 'lucide-react';
 
 export default function Projects() {
@@ -77,6 +81,9 @@ export default function Projects() {
   const [structureTab, setStructureTab] = useState<'modules' | 'clients'>('modules');
   const [productModules, setProductModules] = useState<ModuleDto[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<number | 'all'>('all');
+  const [showAllMembers, setShowAllMembers] = useState(false);
+  const [showHeaderDetails, setShowHeaderDetails] = useState(false);
+  const MEMBER_CHIPS_COLLAPSED = 5;
 
   const [productClients, setProductClients] = useState<ClientDto[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<number | 'all'>('all');
@@ -957,6 +964,79 @@ export default function Projects() {
     );
   };
 
+  // ---- Hierarchy: Builds ----
+  const buildScopeId = (productId: number | '') => {
+    const prod = allProducts.find(p => p.id === Number(productId));
+    return prod ? (prod.projectId || prod.id) : null;
+  };
+
+  const loadHierarchyBuilds = async (productId: number | '') => {
+    const scope = buildScopeId(productId);
+    if (!scope) { setBuilds([]); return; }
+    try {
+      const res = await api.getBuildsByProject(scope, true);
+      if (res.success) setBuilds(res.data);
+    } catch { setBuilds([]); }
+  };
+
+  const handleCreateBuildInHierarchy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const scope = buildScopeId(selectedProductIdForBuild);
+    if (!scope) { toast.error('Please select a product'); return; }
+    const num = newBuildNumber.trim();
+    if (!num) { toast.error('Build number is required'); return; }
+    if (builds.some(b => b.buildNumber.toLowerCase() === num.toLowerCase())) {
+      toast.error('This build number already exists for the product');
+      return;
+    }
+    setCreatingBuild(true);
+    try {
+      const res = await api.createBuild(num, scope);
+      if (res.success) {
+        toast.success('Build created successfully!');
+        setNewBuildNumber('');
+        await loadHierarchyBuilds(selectedProductIdForBuild);
+      } else toast.error(res.message);
+    } catch (err: any) {
+      toast.error(err.message || 'Error creating build');
+    } finally {
+      setCreatingBuild(false);
+    }
+  };
+
+  const handleSaveBuildEdit = async (b: SoftwareBuildDto) => {
+    const num = editBuildNumber.trim();
+    if (!num) { toast.error('Build number is required'); return; }
+    try {
+      const res = await api.updateBuild(b.id, num, b.projectId, editBuildIsActive);
+      if (res.success) {
+        toast.success('Build updated!');
+        setEditingBuildId(null);
+        await loadHierarchyBuilds(selectedProductIdForBuild);
+      } else toast.error(res.message);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update build');
+    }
+  };
+
+  const handleDeleteBuildInHierarchy = (buildId: number) => {
+    showConfirm(
+      'Delete Build?',
+      'Work items already using this build keep the value, but it will no longer be selectable.',
+      async () => {
+        try {
+          const res = await api.deleteBuild(buildId);
+          if (res.success) {
+            toast.success('Build deleted!');
+            await loadHierarchyBuilds(selectedProductIdForBuild);
+          } else toast.error(res.message);
+        } catch (err: any) {
+          toast.error(err.message || 'Failed to delete build');
+        }
+      }
+    );
+  };
+
   const handleCreateClientModuleInHierarchy = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hierarchySelectedClientIdForClientModule) {
@@ -1451,49 +1531,44 @@ export default function Projects() {
           SELECTED PRODUCT WORKSPACE VIEW
           ===================================================================== */}
       {selectedProduct ? (
-        <div>
-          {/* Back breadcrumb */}
-          <div style={{ marginBottom: '20px' }}>
-            <button 
-              className="btn btn-secondary" 
-              onClick={() => { 
-                setSelectedProduct(null); 
-                setWorkItemSearchQuery(''); 
-                setWorkItemStatusFilters([]); 
+        <div className="pd-root">
+          {/* Product Details Header Panel */}
+          <div className="glass-panel pd-card">
+            <div className="pd-header-top">
+              <div>
+                <div className="pd-crumbs">
+                  <button
+              className="pd-btn"
+              onClick={() => {
+                setSelectedProduct(null);
+                setWorkItemSearchQuery('');
+                setWorkItemStatusFilters([]);
                 setWorkItemAssigneeFilter('all');
                 setWorkItemDateFilter('');
               }}
-              style={{ padding: '8px 16px' }}
+              style={{ height: 28, padding: '0 10px', fontSize: '0.78rem' }}
             >
-              ← Back to Products
+              ← Back
             </button>
-          </div>
-
-          {/* Product Details Header Panel */}
-          <div className="glass-panel" style={{ padding: '30px', marginBottom: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-                  <span className="badge badge-testing" style={{ fontSize: '0.8rem' }}>{selectedProduct.productNumber}</span>
+                  <span className="pd-chip pd-chip-id">{selectedProduct.productNumber}</span>
                   {selectedProduct.projectName && (
-                    <span className="badge" style={{ fontSize: '0.8rem', background: 'rgba(56, 189, 248, 0.15)', color: '#0ea5e9', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+                    <span className="pd-chip pd-chip-project">
                       Project: {selectedProduct.projectName}
                     </span>
                   )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                  <h1 style={{ fontSize: '2.5rem', fontWeight: 800, margin: 0, wordBreak: 'break-word' }}>{selectedProduct.name}</h1>
+                <div className="pd-title-row">
+                  <h1 className="pd-title">{selectedProduct.name}</h1>
                   {isPM && (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button 
+                    <div className="pd-actions">
+                      <button
                         onClick={() => {
                           setProductToEdit(selectedProduct);
                           setEditProductName(selectedProduct.name);
                           setEditProductDesc(selectedProduct.description || '');
                           setShowEditProduct(true);
                         }}
-                        className="btn btn-secondary"
-                        style={{ padding: '4px 10px', fontSize: '0.8rem', height: 'fit-content' }}
+                        className="pd-btn"
                       >
                         Edit Product
                       </button>
@@ -1504,16 +1579,14 @@ export default function Projects() {
                           setHierarchySelectedProductIdForClientModule(selectedProduct.id);
                           setShowHierarchyManager(true);
                         }}
-                        className="btn btn-secondary"
-                        style={{ padding: '4px 10px', fontSize: '0.8rem', height: 'fit-content' }}
+                        className="pd-btn"
                       >
                         Hierarchy Setup
                       </button>
                       {isPM && (
-                        <button 
+                        <button
                           onClick={() => handleOpenMembersModal(selectedProduct)}
-                          className="btn btn-secondary"
-                          style={{ padding: '4px 10px', fontSize: '0.8rem', height: 'fit-content', display: 'flex', alignItems: 'center', gap: '5px' }}
+                          className="pd-btn"
                           title="Manage employee access and members for this project"
                         >
                           <Users size={14} />
@@ -1523,48 +1596,55 @@ export default function Projects() {
                     </div>
                   )}
                 </div>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem', maxWidth: '800px', lineHeight: 1.6, margin: 0 }}>
+                <p className="pd-desc">
                   {selectedProduct.description || 'No description provided for this product.'}
                 </p>
               </div>
 
-              <div style={{ background: 'rgba(139, 122, 208, 0.05)', padding: '16px 24px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-soft)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.9rem', marginBottom: '8px' }}>
-                  <Layers size={16} style={{ color: 'var(--primary)' }} />
-                  <span style={{ color: 'var(--text-muted)' }}>Modules:</span>
-                  <span style={{ fontWeight: 600 }}>{productModules.length}</span>
+              <div className="pd-stats">
+                <div className="pd-stat">
+                  <span className="pd-stat-icon" style={{ background: '#EEEDFE', color: '#5145F5' }}><Layers size={15} /></span>
+                  <span className="pd-stat-body"><span className="pd-stat-label">Modules</span><span className="pd-stat-value">{productModules.length}</span></span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.9rem', marginBottom: '8px' }}>
-                  <Building2 size={16} style={{ color: 'var(--secondary)' }} />
-                  <span style={{ color: 'var(--text-muted)' }}>Clients:</span>
-                  <span style={{ fontWeight: 600 }}>{productClients.length}</span>
+                <div className="pd-stat">
+                  <span className="pd-stat-icon" style={{ background: '#FFF4E5', color: '#D97706' }}><Building2 size={15} /></span>
+                  <span className="pd-stat-body"><span className="pd-stat-label">Clients</span><span className="pd-stat-value">{productClients.length}</span></span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.9rem', marginBottom: '8px' }}>
-                  <Users size={16} style={{ color: 'var(--accent)' }} />
-                  <span style={{ color: 'var(--text-muted)' }}>Members:</span>
-                  <span style={{ fontWeight: 600 }}>{projectMembers.length}</span>
+                <div className="pd-stat">
+                  <span className="pd-stat-icon" style={{ background: '#E6F6F1', color: '#1F7A68' }}><Users size={15} /></span>
+                  <span className="pd-stat-body"><span className="pd-stat-label">Members</span><span className="pd-stat-value">{projectMembers.length}</span></span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.9rem' }}>
-                  <Calendar size={16} style={{ color: 'var(--text-muted)' }} />
-                  <span style={{ color: 'var(--text-muted)' }}>Created:</span>
-                  <span style={{ fontWeight: 600 }}>{new Date(selectedProduct.createdAt).toLocaleDateString()}</span>
+                <div className="pd-stat">
+                  <span className="pd-stat-icon" style={{ background: '#F1F5F9', color: '#64748B' }}><Calendar size={15} /></span>
+                  <span className="pd-stat-body"><span className="pd-stat-label">Created</span><span className="pd-stat-value">{fmtDMY(new Date(selectedProduct.createdAt))}</span></span>
                 </div>
               </div>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setShowHeaderDetails(v => !v)}
+              className="pd-expand"
+              aria-expanded={showHeaderDetails}
+            >
+              {showHeaderDetails ? 'Hide team & modules' : 'View team & modules'}
+              <ChevronDown size={16} style={{ transition: 'transform 0.2s', transform: showHeaderDetails ? 'rotate(180deg)' : 'none' }} />
+            </button>
+
+            {showHeaderDetails && (<>
             {/* Assigned Team Members Bar */}
             <div style={{
-              marginTop: '16px',
-              paddingTop: '14px',
+              marginTop: '10px',
+              paddingTop: '8px',
               borderTop: '1px solid var(--border-soft)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: '12px'
+              gap: '8px'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flex: 1 }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', flex: 1 }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Users size={14} style={{ color: 'var(--primary)' }} />
                   Assigned Team ({projectMembers.length}):
                 </span>
@@ -1575,16 +1655,16 @@ export default function Projects() {
                     No employees assigned yet. Click "Manage Members" to add employees.
                   </span>
                 ) : (
-                  projectMembers.map(emp => (
+                  (showAllMembers ? projectMembers : projectMembers.slice(0, MEMBER_CHIPS_COLLAPSED)).map(emp => (
                     <span
                       key={emp.id}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '3px 10px',
+                        padding: '2px 8px',
                         borderRadius: '16px',
-                        fontSize: '0.78rem',
+                        fontSize: '0.75rem',
                         fontWeight: 600,
                         background: 'rgba(99, 102, 241, 0.1)',
                         color: 'var(--primary)',
@@ -1610,6 +1690,15 @@ export default function Projects() {
                     </span>
                   ))
                 )}
+                {!loadingProjectMembers && projectMembers.length > MEMBER_CHIPS_COLLAPSED && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMembers(v => !v)}
+                    style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700, padding: '2px 4px' }}
+                  >
+                    {showAllMembers ? 'Show less' : `+${projectMembers.length - MEMBER_CHIPS_COLLAPSED} more`}
+                  </button>
+                )}
               </div>
               {isPM && (
                 <button
@@ -1629,19 +1718,14 @@ export default function Projects() {
                 </button>
               )}
             </div>
-          </div>
 
-          {/* ===================================================================
-              STRUCTURE A / STRUCTURE B NAVIGATION BAR
-              =================================================================== */}
-          <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-soft)', paddingBottom: '16px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', borderTop: '1px solid var(--border-soft)', paddingTop: '8px', marginTop: '8px' }}>
+              <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: 'var(--radius-md)', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)' }}>
                 <button
                   type="button"
                   className={`btn ${structureTab === 'modules' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setStructureTab('modules')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', fontSize: '0.9rem' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', fontSize: '0.85rem', border: 'none', transform: 'none' }}
                 >
                   <Layers size={16} />
                   <span>Structure A: Internal Modules</span>
@@ -1650,31 +1734,28 @@ export default function Projects() {
                   type="button"
                   className={`btn ${structureTab === 'clients' ? 'btn-primary' : 'btn-secondary'}`}
                   onClick={() => setStructureTab('clients')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', fontSize: '0.9rem' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', fontSize: '0.85rem', border: 'none', transform: 'none' }}
                 >
                   <Building2 size={16} />
                   <span>Structure B: Client Work</span>
                 </button>
               </div>
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button 
-                  className="btn btn-primary"
-                  onClick={() => handleOpenCreateModal(structureTab === 'modules' ? 'internal' : 'client')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <PlusCircle size={16} />
-                  <span>Create Work Item</span>
-                </button>
-              </div>
             </div>
 
+          {/* ===================================================================
+              STRUCTURE A / STRUCTURE B NAVIGATION BAR (same card as header)
+              =================================================================== */}
+          <div style={{ marginTop: '12px' }}>
             {/* Path Details and Secondary Pill Bar */}
             {structureTab === 'modules' ? (
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    Product Modules (Core System Hierarchy: Product → Module → Requirement/Issue → Task → Sub-task)
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                  <span
+                    title="Core System Hierarchy: Product → Module → Requirement/Issue → Task → Sub-task"
+                    style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Layers size={14} style={{ color: 'var(--primary)' }} />
+                    Product Modules
                   </span>
                   {isPM && (
                     <button
@@ -1698,8 +1779,8 @@ export default function Projects() {
                     className={`badge ${selectedModuleId === 'all' ? 'badge-completed' : ''}`}
                     style={{
                       cursor: 'pointer',
-                      padding: '6px 12px',
-                      fontSize: '0.85rem',
+                      padding: '4px 12px',
+                      fontSize: '0.8rem',
                       background: selectedModuleId === 'all' ? 'var(--primary)' : 'rgba(148, 163, 184, 0.1)',
                       color: selectedModuleId === 'all' ? '#fff' : 'var(--text-primary)',
                       border: '1px solid var(--border-soft)'
@@ -1715,8 +1796,8 @@ export default function Projects() {
                       className="badge"
                       style={{
                         cursor: 'pointer',
-                        padding: '6px 12px',
-                        fontSize: '0.85rem',
+                        padding: '4px 12px',
+                        fontSize: '0.8rem',
                         background: selectedModuleId === m.id ? 'var(--primary)' : 'var(--bg-input)',
                         color: selectedModuleId === m.id ? '#ffffff' : 'var(--text-primary)',
                         border: selectedModuleId === m.id ? '1px solid var(--primary)' : '1px solid var(--border-soft)'
@@ -1732,7 +1813,7 @@ export default function Projects() {
               </div>
             ) : (
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
                   <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
                     Client Implementations (Hierarchy: Product → Client → Client Module → Bug/Requirement → Task → Sub-task)
                   </span>
@@ -1758,8 +1839,8 @@ export default function Projects() {
                     className="badge"
                     style={{
                       cursor: 'pointer',
-                      padding: '6px 12px',
-                      fontSize: '0.85rem',
+                      padding: '4px 12px',
+                      fontSize: '0.8rem',
                       background: selectedClientId === 'all' ? '#0ea5e9' : 'rgba(148, 163, 184, 0.1)',
                       color: selectedClientId === 'all' ? '#fff' : 'var(--text-primary)',
                       border: '1px solid var(--border-soft)'
@@ -1775,8 +1856,8 @@ export default function Projects() {
                       className="badge"
                       style={{
                         cursor: 'pointer',
-                        padding: '6px 12px',
-                        fontSize: '0.85rem',
+                        padding: '4px 12px',
+                        fontSize: '0.8rem',
                         background: selectedClientId === c.id ? '#0ea5e9' : 'var(--bg-input)',
                         color: selectedClientId === c.id ? '#ffffff' : 'var(--text-primary)',
                         border: selectedClientId === c.id ? '1px solid #0ea5e9' : '1px solid var(--border-soft)'
@@ -1856,29 +1937,41 @@ export default function Projects() {
               </div>
             )}
           </div>
+          </>)}
+          </div>
 
           {/* ===================================================================
-              WORK ITEMS LIST / KANBAN HEADER & FILTERS
+              WORK ITEMS LIST / KANBAN HEADER & FILTERS (separate card)
               =================================================================== */}
-          <div className="page-header" style={{ marginBottom: '16px' }}>
+          <div className="glass-panel pd-card">
+          <div className="pd-toolbar-top">
             <div>
-              <h2 style={{ margin: '0 0 4px 0' }}>Work Items</h2>
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+              <h2 className="pd-section-title">Work Items</h2>
+              <p className="pd-section-sub">
                 {structureTab === 'modules' ? 'Tasks, requirements, and issues under internal modules.' : 'Tasks, bugs, and requirements under client modules.'}
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="pd-toolbar-actions">
+              <button
+                type="button"
+                className="pd-btn pd-btn-lg pd-btn-primary"
+                onClick={() => handleOpenCreateModal(structureTab === 'modules' ? 'internal' : 'client')}
+              >
+                <PlusCircle size={16} />
+                <span>Create Work Item</span>
+              </button>
               {/* Export CSV: click opens the column picker; selection is remembered; Download exports */}
               <div style={{ position: 'relative' }}>
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="pd-btn pd-btn-lg"
                   onClick={() => setExportColumnsDropdownOpen(!exportColumnsDropdownOpen)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                  aria-haspopup="true"
+                  aria-expanded={exportColumnsDropdownOpen}
                 >
                   <Download size={16} />
                   Export CSV
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  <span className="pd-btn-hint">
                     ({selectedExportColumns.length === 0 ? 'All' : selectedExportColumns.length})
                   </span>
                 </button>
@@ -1927,21 +2020,21 @@ export default function Projects() {
                   </>
                 )}
               </div>
-              <div style={{ display: 'flex', flexShrink: 0, padding: '4px', gap: '4px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)' }}>
+              <div className="pd-segment" role="group" aria-label="View mode">
                 <button
                   type="button"
-                  className={`btn ${viewMode === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
+                  className={viewMode === 'grid' ? 'active' : ''}
+                  aria-pressed={viewMode === 'grid'}
                   onClick={() => setViewMode('grid')}
-                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none', flexShrink: 0, transform: 'none' }}
                 >
                   <LayoutGrid size={14} style={{ flexShrink: 0 }} />
                   <span>Grid</span>
                 </button>
                 <button
                   type="button"
-                  className={`btn ${viewMode === 'kanban' ? 'btn-primary' : 'btn-secondary'}`}
+                  className={viewMode === 'kanban' ? 'active' : ''}
+                  aria-pressed={viewMode === 'kanban'}
                   onClick={() => setViewMode('kanban')}
-                  style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', border: 'none', flexShrink: 0, transform: 'none' }}
                 >
                   <Kanban size={14} style={{ flexShrink: 0 }} />
                   <span>Board</span>
@@ -1951,25 +2044,25 @@ export default function Projects() {
           </div>
 
           {/* Filters Bar */}
-          <div className="glass-panel" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 20px', marginBottom: '24px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: '250px' }}>
-              <Search size={20} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <div className="pd-filters">
+            <div className="pd-search">
+              <Search size={18} style={{ flexShrink: 0 }} />
               <input
                 type="text"
                 placeholder="Search tasks by code, title, priority, status or assignee..."
+                aria-label="Search work items"
                 value={workItemSearchQuery}
                 onChange={(e) => setWorkItemSearchQuery(e.target.value)}
-                style={{ background: 'none', border: 'none', color: 'var(--text-primary)', fontSize: '1rem', width: '100%', outline: 'none' }}
               />
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div className="pd-filter-group">
               {/* Employee Filter */}
               <select
-                className="form-select"
+                className="form-select pd-field"
                 value={workItemAssigneeFilter}
                 onChange={(e) => setWorkItemAssigneeFilter(e.target.value)}
-                style={{ width: '180px', background: 'var(--bg-input)', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)' }}
+                style={{ width: '180px' }}
               >
                 <option value="all">All Employees</option>
                 <option value="unassigned">Unassigned</option>
@@ -1983,12 +2076,9 @@ export default function Projects() {
               <div style={{ position: 'relative', width: '180px' }}>
                 <button
                   type="button"
-                  className="form-select"
+                  className="form-select pd-field"
                   onClick={() => setWorkItemStatusDropdownOpen(!workItemStatusDropdownOpen)}
-                  style={{
-                    width: '180px', textAlign: 'left', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap',
-                    background: 'var(--bg-input)', border: '1px solid var(--border-soft)', height: '38px', borderRadius: 'var(--radius-md)'
-                  }}
+                  style={{ width: '180px', textAlign: 'left', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}
                 >
                   {workItemStatusFilters.length === 0 ? 'All Statuses' : `${workItemStatusFilters.length} Statuses`}
                 </button>
@@ -2029,15 +2119,14 @@ export default function Projects() {
               </div>
 
               {/* Date Filter */}
-              <input
-                type="date"
-                className="form-input"
+              <DateInput className="form-input pd-field"
                 value={workItemDateFilter}
                 onChange={(e) => setWorkItemDateFilter(e.target.value)}
-                style={{ width: '150px', height: '38px', padding: '0 8px' }}
+                style={{ width: '160px', padding: '0 10px' }}
                 title="Filter by due date"
               />
             </div>
+          </div>
           </div>
 
           {/* ===================================================================
@@ -2156,7 +2245,7 @@ export default function Projects() {
                             </div>
                             {item.dueDate && (
                               <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-                                📅 {new Date(item.dueDate).toLocaleDateString()}
+                                📅 {fmtDMY(new Date(item.dueDate))}
                               </div>
                             )}
                           </div>
@@ -2169,9 +2258,9 @@ export default function Projects() {
             </div>
           ) : (
             /* GRID / TABLE VIEW */
-            <div className="glass-panel" style={{ padding: '10px' }}>
-              <div className="table-container">
-                <table className="custom-table" style={{ fontSize: '0.9rem' }}>
+            <div className="pd-table-card">
+              <div className="pd-table-scroll">
+                <table className="pd-table">
                   <thead>
                     <tr>
                       <th>Code</th>
@@ -2183,33 +2272,34 @@ export default function Projects() {
                       <th>Assignee</th>
                       <th>Created</th>
                       <th>Due Date</th>
-                      <th style={{ width: '120px' }}>Action</th>
+                      <th style={{ width: '90px' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {workItems.map(item => (
                       <tr key={item.id}>
-                        <td onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)} style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--primary)' }}>
+                        <td data-label="Code" className="pd-code" onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}>
                           {item.workNumber}
                         </td>
-                        <td onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)} style={{ cursor: 'pointer', fontWeight: 600, maxWidth: '280px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span>{item.title}</span>
+                        <td data-label="Title" onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}>
+                          <div className="pd-title-cell">
+                            <span title={item.title} className="pd-title-text">{item.title}</span>
                             {renderEpicBadge(item)}
                           </div>
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <td data-label="Type">
+                          <span className="pd-type" title={item.workType || 'Task'}>
                             {renderWorkTypeIcon(item.workType)}
-                            <span>{item.workType || 'Task'}</span>
-                          </div>
+                            {item.workType || 'Task'}
+                          </span>
                         </td>
-                        <td>
+                        <td data-label="Status">
                           <select
-                            className="form-select"
+                            className="form-select pd-status-select"
+                            data-status={normalizeWorkItemStatus(item.status)}
+                            aria-label={`Status for ${item.workNumber}`}
                             value={normalizeWorkItemStatus(item.status)}
                             onChange={(e) => handleInlineStatusChange(item.id, e.target.value)}
-                            style={{ padding: '3px 8px', fontSize: '0.82rem', height: 'auto', width: 'auto' }}
                           >
                             <option value="assigned">Assigned</option>
                             <option value="in_progress">In-progress</option>
@@ -2224,34 +2314,34 @@ export default function Projects() {
                             <option value="future_release">Moved to future release</option>
                           </select>
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            {renderPriorityIcon(item.priority)}
-                            <span style={{ textTransform: 'capitalize' }}>{item.priority}</span>
-                          </div>
+                        <td data-label="Priority">
+                          <span className={`pd-prio pd-prio-${(item.priority || 'medium').toLowerCase()}`}>
+                            <span className="pd-prio-dot" />
+                            {item.priority}
+                          </span>
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.78rem' }}>
+                        <td data-label="Structure Path">
+                          <div className="pd-path">
                             {item.moduleName && (
-                              <span style={{ color: '#9333ea', fontWeight: 600 }}>📦 Module: {item.moduleName}</span>
+                              <span className="pd-path-row pd-path-module" title={`Module: ${item.moduleName}`}><Layers size={12} />Module: {item.moduleName}</span>
                             )}
                             {item.clientName && (
-                              <span style={{ color: '#0284c7', fontWeight: 600 }}>🏢 {item.clientName}</span>
+                              <span className="pd-path-row pd-path-client" title={item.clientName}><Building2 size={12} />{item.clientName}</span>
                             )}
                             {item.clientModuleName && (
-                              <span style={{ color: '#0d9488', fontWeight: 600 }}>↳ {item.clientModuleName}</span>
+                              <span className="pd-path-row pd-path-cm" title={item.clientModuleName}><ChevronRight size={12} />{item.clientModuleName}</span>
                             )}
                             {!item.moduleName && !item.clientModuleName && (
-                              <span style={{ color: 'var(--text-muted)' }}>Core Product</span>
+                              <span className="pd-path-row pd-path-core">Core Product</span>
                             )}
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Assignee">
                           <select
-                            className="form-select"
+                            className="form-select pd-assignee-select"
+                            aria-label={`Assignee for ${item.workNumber}`}
                             value={assigneeSelectValue(item)}
                             onChange={(e) => handleInlineAssigneeChange(item.id, e.target.value === '' ? '' : e.target.value === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(e.target.value))}
-                            style={{ padding: '3px 8px', fontSize: '0.82rem', height: 'auto', width: 'auto' }}
                           >
                             <option value={TEAM_MARKETING_VALUE}>{TEAM_MARKETING_NAME}</option>
                             <option value="">-- Unassigned --</option>
@@ -2260,35 +2350,35 @@ export default function Projects() {
                             ))}
                           </select>
                         </td>
-                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap', color: 'var(--text-secondary)' }}>
-                          {new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        <td data-label="Created" className="pd-date">
+                          {fmtDMY(new Date(item.createdAt))}
                         </td>
-                        <td>
-                          <input
-                            type="date"
-                            value={item.dueDate ? item.dueDate.substring(0, 10) : ''}
+                        <td data-label="Due Date" className="pd-due">
+                          <DateInput className="form-input" value={item.dueDate ? item.dueDate.substring(0, 10) : ''}
                             onChange={(e) => handleInlineDueDateChange(item.id, e.target.value)}
-                            style={{ padding: '3px 6px', fontSize: '0.82rem', borderRadius: '4px', border: '1px solid var(--border-soft)' }}
+                            style={{ width: 128, minHeight: 0, whiteSpace: 'nowrap' }}
                           />
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <td data-label="Action">
+                          <div className="pd-icon-actions">
                             <button
                               type="button"
+                              className="pd-icon-btn edit"
                               onClick={() => handleOpenEditTask(item)}
-                              style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', padding: '2px' }}
-                              title="Edit"
+                              data-tip="Edit"
+                              aria-label={`Edit ${item.workNumber}`}
                             >
-                              <Edit size={14} />
+                              <Edit size={16} />
                             </button>
                             {isPM && (
                               <button
                                 type="button"
+                                className="pd-icon-btn delete"
                                 onClick={() => handleDeleteTaskFromList(item.id)}
-                                style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', padding: '2px' }}
-                                title="Delete"
+                                data-tip="Delete"
+                                aria-label={`Delete ${item.workNumber}`}
                               >
-                                <Trash2 size={14} />
+                                <Trash2 size={16} />
                               </button>
                             )}
                           </div>
@@ -2301,23 +2391,21 @@ export default function Projects() {
 
               {/* Pagination */}
               {workItemsTotalPages > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '16px', borderTop: '1px solid var(--border-soft)', paddingTop: '12px' }}>
+                <div className="pd-pager">
                   <button
-                    className="btn btn-secondary"
+                    className="pd-btn"
                     onClick={() => setWorkItemPage(p => Math.max(p - 1, 1))}
                     disabled={workItemPage === 1}
-                    style={{ padding: '4px 10px', fontSize: '0.82rem' }}
                   >
                     Previous
                   </button>
-                  <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  <span>
                     Page {workItemPage} of {workItemsTotalPages}
                   </span>
                   <button
-                    className="btn btn-secondary"
+                    className="pd-btn"
                     onClick={() => setWorkItemPage(p => Math.min(p + 1, workItemsTotalPages))}
                     disabled={workItemPage === workItemsTotalPages}
-                    style={{ padding: '4px 10px', fontSize: '0.82rem' }}
                   >
                     Next
                   </button>
@@ -2453,7 +2541,7 @@ export default function Projects() {
                           {p.description || 'No description provided.'}
                         </td>
                         <td style={{ cursor: 'pointer' }} onClick={() => loadProductDetails(p)}>
-                          {new Date(p.createdAt).toLocaleDateString()}
+                          {fmtDMY(new Date(p.createdAt))}
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2794,9 +2882,8 @@ export default function Projects() {
               <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div className="form-group">
                   <label htmlFor="funcStartDate">Start Date</label>
-                  <input
-                    id="funcStartDate"
-                    type="date"
+                  <DateInput id="funcStartDate"
+
                     className="form-input"
                     value={functionalStartDate}
                     onChange={(e) => setFunctionalStartDate(e.target.value)}
@@ -2804,9 +2891,8 @@ export default function Projects() {
                 </div>
                 <div className="form-group">
                   <label htmlFor="funcDueDate">Due Date</label>
-                  <input
-                    id="funcDueDate"
-                    type="date"
+                  <DateInput id="funcDueDate"
+
                     className="form-input"
                     value={functionalDueDate}
                     onChange={(e) => setFunctionalDueDate(e.target.value)}
@@ -3277,29 +3363,98 @@ export default function Projects() {
             {/* TAB: BUILDS */}
             {hierarchyTab === 'builds' && (
               <div>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: '16px' }}>
                   Manage release and QA builds. Builds can be selected during bug raising and status resolution.
                 </p>
-                <div className="table-container" style={{ marginTop: '16px' }}>
-                  <table className="custom-table" style={{ fontSize: '0.9rem' }}>
-                    <thead>
-                      <tr>
-                        <th>Build Number</th>
-                        <th>Project / Scope</th>
-                        <th>Active</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {builds.map(b => (
-                        <tr key={b.id}>
-                          <td style={{ fontWeight: 700 }}>{b.buildNumber}</td>
-                          <td>{b.projectName || '-'}</td>
-                          <td>{b.isActive ? 'Active' : 'Inactive'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="form-group">
+                  <label style={{ fontWeight: 700, display: 'block', marginBottom: '6px' }}>Product:</label>
+                  <select
+                    className="form-select"
+                    value={selectedProductIdForBuild}
+                    onChange={(e) => {
+                      const v = e.target.value === '' ? '' : Number(e.target.value);
+                      setSelectedProductIdForBuild(v);
+                      setEditingBuildId(null);
+                      loadHierarchyBuilds(v);
+                    }}
+                  >
+                    <option value="">-- Select Product --</option>
+                    {allProducts.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
                 </div>
+
+                {selectedProductIdForBuild !== '' && (
+                  <>
+                    <form onSubmit={handleCreateBuildInHierarchy} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', margin: '16px 0 24px' }}>
+                      <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Build</h4>
+                      <div className="form-group" style={{ marginBottom: '16px' }}>
+                        <label htmlFor="hBuildNumber">Build Number <span style={{ color: 'var(--danger)' }}>*</span></label>
+                        <input
+                          id="hBuildNumber"
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. 1.0.0.23"
+                          value={newBuildNumber}
+                          onChange={(e) => setNewBuildNumber(e.target.value)}
+                        />
+                      </div>
+                      <button type="submit" className="btn btn-primary" disabled={creatingBuild}>
+                        {creatingBuild ? 'Adding...' : 'Add Build'}
+                      </button>
+                    </form>
+
+                    <h4 style={{ marginBottom: '12px', fontWeight: 700 }}>Existing Builds ({builds.length})</h4>
+                    <div className="table-container">
+                      <table className="custom-table" style={{ fontSize: '0.9rem' }}>
+                        <thead>
+                          <tr>
+                            <th>Build Number</th>
+                            <th>Project / Scope</th>
+                            <th>Active</th>
+                            <th style={{ width: '160px', textAlign: 'center' }}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {builds.length === 0 && (
+                            <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No builds yet</td></tr>
+                          )}
+                          {builds.map(b => (
+                            <tr key={b.id}>
+                              {editingBuildId === b.id ? (
+                                <>
+                                  <td><input className="form-input" value={editBuildNumber} onChange={(e) => setEditBuildNumber(e.target.value)} /></td>
+                                  <td>{b.projectName || '-'}</td>
+                                  <td>
+                                    <select className="form-select" value={editBuildIsActive ? 'true' : 'false'} onChange={(e) => setEditBuildIsActive(e.target.value === 'true')}>
+                                      <option value="true">Active</option>
+                                      <option value="false">Inactive</option>
+                                    </select>
+                                  </td>
+                                  <td style={{ textAlign: 'center' }}>
+                                    <button type="button" onClick={() => handleSaveBuildEdit(b)} style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.8rem', marginRight: '8px' }}>Save</button>
+                                    <button type="button" onClick={() => setEditingBuildId(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem' }}>Cancel</button>
+                                  </td>
+                                </>
+                              ) : (
+                                <>
+                                  <td style={{ fontWeight: 700 }}>{b.buildNumber}</td>
+                                  <td>{b.projectName || '-'}</td>
+                                  <td>{b.isActive ? 'Active' : 'Inactive'}</td>
+                                  <td style={{ textAlign: 'center' }}>
+                                    <button type="button" onClick={() => { setEditingBuildId(b.id); setEditBuildNumber(b.buildNumber); setEditBuildIsActive(b.isActive); }} style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.8rem', marginRight: '8px' }}>Edit</button>
+                                    <button type="button" onClick={() => handleDeleteBuildInHierarchy(b.id)} style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', fontSize: '0.8rem' }}>Delete</button>
+                                  </td>
+                                </>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -3483,9 +3638,8 @@ export default function Projects() {
                 </div>
                 <div className="form-group">
                   <label htmlFor="editTaskDueDate">Due Date</label>
-                  <input
-                    id="editTaskDueDate"
-                    type="date"
+                  <DateInput id="editTaskDueDate"
+
                     className="form-input"
                     value={editTaskDueDate}
                     onChange={(e) => setEditTaskDueDate(e.target.value)}

@@ -1,6 +1,6 @@
 import { roleDisplay } from './services/roles';
 import React,{ createContext, useContext, useState, useEffect, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, Navigate, useNavigate, useLocation, BrowserRouter } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate, useNavigate, useLocation, useSearchParams, BrowserRouter } from 'react-router-dom';
 import {
   LayoutDashboard,
   Briefcase,
@@ -78,6 +78,14 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [ownProfileOpen, setOwnProfileOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [marketingViewAvailable, setMarketingViewAvailable] = useState<boolean>(() => !!(window as any).__marketingViewAvailable);
+  useEffect(() => {
+    setMarketingViewAvailable(!!(window as any).__marketingViewAvailable);
+    const on = (e: Event) => setMarketingViewAvailable(!!(e as CustomEvent).detail);
+    window.addEventListener('dashboard:marketing-available', on);
+    return () => window.removeEventListener('dashboard:marketing-available', on);
+  }, []);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -180,6 +188,26 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <span className="navbar-brand-full"><Brand onDark iconSize={34} /></span>
             <span className="navbar-brand-short"><BrandIcon size={32} /></span>
           </span>
+          {isPM && location.pathname === '/' && marketingViewAvailable && (() => {
+            const current = searchParams.get('view') === 'marketing' ? 'marketing' : 'engineering';
+            const pick = (v: 'engineering' | 'marketing') => {
+              const next = new URLSearchParams(searchParams);
+              if (v === 'marketing') next.set('view', 'marketing'); else next.delete('view');
+              setSearchParams(next, { replace: true });
+            };
+            const tab = (v: 'engineering' | 'marketing', label: string) => (
+              <button type="button" role="tab" aria-selected={current === v} onClick={() => pick(v)}
+                style={{ border: 0, cursor: 'pointer', height: 30, padding: '0 14px', borderRadius: 8, fontWeight: 600, fontSize: '0.82rem',
+                  background: current === v ? '#fff' : 'transparent', color: current === v ? 'var(--primary-dark)' : 'rgba(255,255,255,0.85)' }}>
+                {label}
+              </button>
+            );
+            return (
+              <div role="tablist" aria-label="Dashboard view" style={{ display: 'flex', gap: 2, padding: 3, marginLeft: 12, borderRadius: 11, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.2)' }}>
+                {tab('engineering', 'Engineering')}{tab('marketing', 'Marketing')}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right side items */}

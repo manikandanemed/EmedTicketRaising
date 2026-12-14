@@ -3,6 +3,7 @@ import { AlertCircle, Inbox, Loader2, RefreshCw, ServerCrash, X } from 'lucide-r
 import { API_BASE_URL } from '../services/api';
 import { roleDisplay } from '../services/roles';
 import { describeError, isUnavailable, isWorkspaceDown } from './workspaceApi';
+import { fmtDMY, fmtDMYTime } from '../utils/date';
 import './workspace.css';
 
 // ---------- time and text ----------
@@ -21,11 +22,11 @@ export function timeAgo(iso: string): string {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
   if (days < 30) return `${days} day${days === 1 ? '' : 's'} ago`;
-  return parseDate(iso).toLocaleDateString();
+  return fmtDMY(parseDate(iso));
 }
 
 export function formatDateTime(iso: string): string {
-  return parseDate(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return fmtDMYTime(parseDate(iso));
 }
 
 export function initialsOf(name: string): string {

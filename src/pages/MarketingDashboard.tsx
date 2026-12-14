@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, API_BASE_URL, MarketingDashboardDto, MarketingDashboardMemberDto } from '../services/api';
+import { fmtDMY, fmtDMYTime } from '../utils/date';
+import DateInput from '../components/DateInput';
 import {
   AlertTriangle, RefreshCw, Clock, Filter, Users, Activity, BarChart3,
   ArrowUp, ArrowDown, ChevronsUpDown,
@@ -79,7 +81,7 @@ function relativeTime(iso: string | null | undefined): string {
   if (h < 24) return `${h}h ago`;
   const d = Math.round(h / 24);
   if (d < 30) return `${d}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return fmtDMY(new Date(iso));
 }
 
 const fmt = (n: number) => n.toLocaleString();
@@ -286,7 +288,7 @@ function TeamTable({ members }: { members: MarketingDashboardMemberDto[] }) {
               <td style={{ textAlign: 'right' }}>{fmt(m.replies)}</td>
               <td style={{ textAlign: 'right' }}>{fmt(m.calls)}</td>
               <td style={{ whiteSpace: 'nowrap', color: 'var(--text-muted)', fontSize: '0.85rem' }}
-                title={m.lastActivityAt ? new Date(m.lastActivityAt).toLocaleString() : undefined}>
+                title={m.lastActivityAt ? fmtDMYTime(m.lastActivityAt) : undefined}>
                 {relativeTime(m.lastActivityAt)}
               </td>
             </tr>
@@ -376,12 +378,12 @@ export default function MarketingDashboard({ range, onRangeChange, data, status,
         </div>
         <div className="dashboard-filter-field dashboard-filter-date">
           <label>From</label>
-          <input type="date" className="form-input" value={range.from} max={range.to || undefined}
+          <DateInput className="form-input" value={range.from} max={range.to || undefined}
             onChange={e => onRangeChange({ ...range, from: e.target.value })} style={{ height: 38, fontSize: '0.85rem' }} />
         </div>
         <div className="dashboard-filter-field dashboard-filter-date">
           <label>To</label>
-          <input type="date" className="form-input" value={range.to} min={range.from || undefined}
+          <DateInput className="form-input" value={range.to} min={range.from || undefined}
             onChange={e => onRangeChange({ ...range, to: e.target.value })} style={{ height: 38, fontSize: '0.85rem' }} />
         </div>
         <div className="dashboard-filter-feedback" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', flexBasis: '100%' }}>
@@ -502,7 +504,7 @@ export default function MarketingDashboard({ range, onRangeChange, data, status,
               {data.recentActivity.map((a, i) => (
                 <li key={i}>
                   <span className="mk-feed-text">{a.text}</span>
-                  <time dateTime={a.at} title={new Date(a.at).toLocaleString()} className="mk-feed-time">{relativeTime(a.at)}</time>
+                  <time dateTime={a.at} title={fmtDMYTime(a.at)} className="mk-feed-time">{relativeTime(a.at)}</time>
                 </li>
               ))}
             </ul>

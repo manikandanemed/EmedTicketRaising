@@ -5,6 +5,7 @@ import { useMe } from './session';
 import { Campaign, ImportBatch, SheetListItem, wsApi } from './workspaceApi';
 import { EmptyState, ErrorState, Loading, parseDate, plural, timeAgo, useLoad } from './ui';
 import { NewSheetDialog } from './SheetsTab';
+import { fmtDMY } from '../utils/date';
 
 interface Snapshot { campaigns: Campaign[]; imports: ImportBatch[]; sheets: SheetListItem[] }
 
@@ -76,7 +77,7 @@ export default function Home() {
       <div className="ws-title-row">
         <div>
           <h1>{greeting()}, {name.split(' ')[0] || 'there'}</h1>
-          <p className="ws-muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <p className="ws-muted">{fmtDMY(new Date(), true)}</p>
         </div>
         <div className="ws-actions">
           {!isPM && <button className="btn btn-primary" onClick={() => navigate('/workspace/campaigns?new=1')}><FilePlus2 size={16} /> New mail</button>}

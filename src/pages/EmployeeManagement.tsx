@@ -1,17 +1,50 @@
 import React, { useEffect, useState } from 'react';
-import { api, EmployeeFullDto } from '../services/api';
+import { api, API_BASE_URL, EmployeeFullDto } from '../services/api';
 import { toast } from '../services/toast';
 import { roleDisplay } from '../services/roles';
+import { fmtDMY } from '../utils/date';
 import {
   Users, Mail, Phone, Calendar, UserX, KeyRound,
-  CheckCircle, XCircle, Loader2, Search, Shield, Pencil, UserPlus
+  Loader2, Search, Shield, Pencil, UserPlus, UserCheck
 } from 'lucide-react';
+import './employeeManagement.css';
+
+type RoleKey = 'all' | 'Employee' | 'ProductManager' | 'Marketing' | 'Both';
+
+const ROLE_FILTERS: { key: RoleKey; label: string }[] = [
+  { key: 'all', label: 'All roles' },
+  { key: 'Employee', label: 'Dev & Testing' },
+  { key: 'ProductManager', label: 'Product Manager' },
+  { key: 'Marketing', label: 'Marketing' },
+  { key: 'Both', label: 'Both roles' },
+];
+
+const roleMeta = (t?: string | null) => {
+  switch (t) {
+    case 'Both':           return { label: 'Both Roles',      color: 'var(--primary)' };
+    case 'ProductManager': return { label: 'Product Manager', color: 'var(--primary)' };
+    case 'Marketing':      return { label: 'Marketing', color: 'var(--primary)' };
+    default:               return { label: 'Dev & Testing', color: 'var(--primary)' };
+  }
+};
+
+const AVATAR_PALETTE: [string, string][] = [
+  ['#6366F1', '#8B5CF6'], ['#0EA5E9', '#6366F1'], ['#10B981', '#0EA5E9'],
+  ['#F59E0B', '#EF4444'], ['#EC4899', '#8B5CF6'], ['#14B8A6', '#6366F1'],
+];
+const avatarColors = (name: string): [string, string] => {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
+};
 
 export default function EmployeeManagement() {
   const [employees, setEmployees] = useState<EmployeeFullDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleKey>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [confirmDeactivate, setConfirmDeactivate] = useState<EmployeeFullDto | null>(null);
   const [deactivating, setDeactivating] = useState(false);
   const [resetPasswordUser, setResetPasswordUser] = useState<EmployeeFullDto | null>(null);
@@ -136,10 +169,14 @@ export default function EmployeeManagement() {
   const active   = employees.filter(e => e.isActive);
   const inactive = employees.filter(e => !e.isActive);
 
-  const filtered = employees.filter(e =>
-    e.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    e.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filtered = employees.filter(e => {
+    const q = searchQuery.toLowerCase();
+    const matchesSearch = e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q);
+    const matchesRole = roleFilter === 'all' || e.userType === roleFilter
+      || (e.userType === 'Both' && (roleFilter === 'Employee' || roleFilter === 'ProductManager'));
+    const matchesStatus = statusFilter === 'all' || (statusFilter === 'active' ? e.isActive : !e.isActive);
+    return matchesSearch && matchesRole && matchesStatus;
+  });
 
   const getInitials = (name: string) =>
     name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
@@ -154,182 +191,116 @@ export default function EmployeeManagement() {
   }
 
   return (
-    <div className="page-enter">
+    <div className="page-enter emp-page">
       {/* Header */}
-      <div className="page-header">
+      <div className="emp-header">
         <div>
           <h1>Employee Management</h1>
           <p>Manage team members, access and credentials</p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => setShowCreateModal(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-        >
+      <div className="emp-kpis">
+        {([
+          { key: 'all',      label: 'Total Employees', value: employees.length, color: 'var(--primary)', Icon: Users },
+          { key: 'active',   label: 'Active',          value: active.length,    color: 'var(--primary)', Icon: UserCheck },
+          { key: 'inactive', label: 'Deactivated',     value: inactive.length,  color: 'var(--primary)',  Icon: UserX },
+        ] as const).map(k => (
+          <button
+            key={k.key}
+            type="button"
+            className={`emp-kpi ${statusFilter === k.key ? 'is-selected' : ''}`}
+            style={{ ['--kpi-color' as any]: k.color }}
+            onClick={() => setStatusFilter(k.key)}
+          >
+            <div className="emp-kpi-icon"><k.Icon size={22} /></div>
+            <div>
+              <div className="emp-kpi-value">{k.value}</div>
+              <div className="emp-kpi-label">{k.label}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+        <button className="btn btn-primary emp-create-btn" onClick={() => setShowCreateModal(true)}>
           <UserPlus size={18} />
           Create User
         </button>
       </div>
 
-      {/* KPI Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-        {[
-          { label: 'Total Employees', value: employees.length, color: 'var(--primary)', bg: 'rgba(14,165,233,0.12)', glow: 'var(--primary-glow)' },
-          { label: 'Active',          value: active.length,    color: 'var(--success)',  bg: 'rgba(52,211,153,0.12)',  glow: 'var(--success-glow)' },
-          { label: 'Deactivated',     value: inactive.length,  color: 'var(--danger)',   bg: 'rgba(239,68,68,0.12)',   glow: 'var(--danger-glow)' },
-        ].map(k => (
-          <div key={k.label} className="glass-panel" style={{ padding: '22px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-            <div style={{
-              fontSize: '2.4rem', fontWeight: 800, fontFamily: 'var(--font-display)',
-              color: k.color, marginBottom: '6px',
-              textShadow: `0 0 20px ${k.glow}`
-            }}>{k.value}</div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{k.label}</div>
-            <div style={{ position: 'absolute', top: '-10px', right: '-10px', width: '60px', height: '60px', borderRadius: '50%', background: k.bg, filter: 'blur(20px)' }} />
-          </div>
-        ))}
-      </div>
-
-      {/* Search bar */}
-      <div className="search-filter-bar" style={{ marginBottom: '24px' }}>
-        <div className="search-input-wrapper" style={{ maxWidth: '360px' }}>
+      {/* Toolbar */}
+      <div className="emp-toolbar">
+        <div className="emp-search">
           <Search size={16} />
           <input
             type="text"
-            className="form-input"
             placeholder="Search by name or email..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            style={{ paddingLeft: '42px' }}
           />
         </div>
+        <div className="emp-chips">
+          {ROLE_FILTERS.map(r => (
+            <button
+              key={r.key}
+              type="button"
+              className={`emp-chip ${roleFilter === r.key ? 'is-active' : ''}`}
+              onClick={() => setRoleFilter(r.key)}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <span className="emp-count">Showing {filtered.length} of {employees.length}</span>
       </div>
 
-      {error && (
-        <div className="glass-panel" style={{ padding: '20px', color: 'var(--danger)', marginBottom: '20px', borderColor: 'rgba(239,68,68,0.25)' }}>
-          {error}
-        </div>
-      )}
+      {error && <div className="emp-error">{error}</div>}
 
       {/* Employee Cards Grid */}
       {filtered.length === 0 ? (
         <div className="empty-state">
           <div className="empty-state-icon"><Users size={28} /></div>
-          <h3>{searchQuery ? 'No employees match your search.' : 'No employees registered yet.'}</h3>
+          <h3>{searchQuery || roleFilter !== 'all' || statusFilter !== 'all' ? 'No employees match your filters.' : 'No employees registered yet.'}</h3>
           <p>Employees will appear here once they register.</p>
         </div>
       ) : (
-        <div className="employee-grid">
-          {filtered.map((emp, i) => (
-            <div
-              key={emp.id}
-              className="glass-panel employee-card"
-              style={{ animationDelay: `${i * 0.06}s`, opacity: emp.isActive ? 1 : 0.6 }}
-            >
-              {/* Card Header */}
-              <div className="employee-card-header">
-                <div
-                  className="employee-card-avatar"
-                  style={emp.isActive ? {} : { background: '#F1F5F9', border: '2px solid var(--border-soft)', boxShadow: 'none', color: 'var(--text-secondary)' }}
-                >
-                  {getInitials(emp.name)}
-                </div>
-                <div className="employee-card-info">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <div className="employee-card-name">{emp.name}</div>
-                    {emp.userType && (
-                      <span style={{
-                        padding: '2px 8px', borderRadius: '4px',
-                        background: emp.userType === 'Both' ? 'linear-gradient(135deg, rgba(14,165,233,0.15) 0%, rgba(139,92,246,0.15) 100%)' :
-                                    emp.userType === 'ProductManager' ? 'rgba(139,92,246,0.15)' :
-                                    emp.userType === 'Marketing' ? 'rgba(245,158,11,0.15)' : 'rgba(14,165,233,0.15)',
-                        color: emp.userType === 'Both' ? 'var(--accent)' :
-                               emp.userType === 'ProductManager' ? '#a78bfa' :
-                               emp.userType === 'Marketing' ? '#f59e0b' : 'var(--primary-hover)',
-                        fontSize: '0.68rem', fontWeight: 700, border: '1px solid var(--border-soft)'
-                      }}>
-                        {emp.userType === 'Both' ? 'Both Roles' :
-                         emp.userType === 'ProductManager' ? 'Product Manager' :
-                         roleDisplay(emp.userType)}
-                      </span>
-                    )}
+        <div className="emp-grid">
+          {filtered.map((emp, i) => {
+            const role = roleMeta(emp.userType);
+            return (
+              <div
+                key={emp.id}
+                className={`emp-card ${emp.isActive ? '' : 'is-inactive'}`}
+                style={{ ['--role-color' as any]: role.color, animationDelay: `${Math.min(i, 12) * 0.05}s` }}
+              >
+                <div className="emp-top">
+                  <div className="emp-avatar">
+                    {emp.profilePicture
+                      ? <img src={/^(https?:|data:|blob:)/.test(emp.profilePicture) ? emp.profilePicture : `${API_BASE_URL}${emp.profilePicture}`} alt={emp.name} onError={e => { e.currentTarget.style.display = "none"; }} />
+                      : getInitials(emp.name)}
                   </div>
-                  <div className="employee-card-email">{emp.email}</div>
+                  <div className="emp-who">
+                    <div className="emp-name" title={emp.name}>{emp.name}</div>
+                    <div className="emp-email" title={emp.email}>{emp.email}</div>
+                  </div>
+                  <span className={`emp-status ${emp.isActive ? '' : 'off'}`}>{emp.isActive ? 'Active' : 'Inactive'}</span>
                 </div>
-                {/* Status dot */}
-                <div style={{ flexShrink: 0 }}>
-                  {emp.isActive ? (
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '5px',
-                      padding: '4px 10px', borderRadius: '999px',
-                      background: 'rgba(52,211,153,0.15)', color: 'var(--success)',
-                      fontSize: '0.72rem', fontWeight: 700, border: '1px solid rgba(52,211,153,0.3)'
-                    }}>
-                      <CheckCircle size={11} /> Active
-                    </span>
-                  ) : (
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '5px',
-                      padding: '4px 10px', borderRadius: '999px',
-                      background: 'rgba(239,68,68,0.12)', color: 'var(--danger)',
-                      fontSize: '0.72rem', fontWeight: 700, border: '1px solid rgba(239,68,68,0.25)'
-                    }}>
-                      <XCircle size={11} /> Inactive
-                    </span>
+
+                <div className="emp-meta">
+                  {emp.userType && <span className="emp-role">{role.label}</span>}
+                  <span className="emp-meta-item"><Phone size={12} />{emp.mobile || '—'}</span>
+                  <span className="emp-meta-item"><Calendar size={12} />{fmtDMY(new Date(emp.createdAt))}</span>
+                </div>
+
+                <div className="emp-footer">
+                  <span className="emp-id">#{emp.id}</span>
+                  {emp.isActive && (
+                    <div className="emp-actions">
+                      <button className="emp-btn" onClick={() => setResetPasswordUser(emp)} title="Reset credentials"><KeyRound size={13} /> Reset</button>
+                      <button className="emp-btn danger" onClick={() => setConfirmDeactivate(emp)} title="Deactivate"><UserX size={13} /> Remove</button>
+                    </div>
                   )}
                 </div>
               </div>
-
-              {/* Info rows */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div className="info-row">
-                  <Mail size={13} />
-                  <span style={{ fontSize: '0.83rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{emp.email}</span>
-                </div>
-                <div className="info-row">
-                  <Phone size={13} />
-                  <span style={{ fontSize: '0.83rem' }}>{emp.mobile || '—'}</span>
-                </div>
-                <div className="info-row">
-                  <Calendar size={13} />
-                  <span style={{ fontSize: '0.83rem' }}>Joined {new Date(emp.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="employee-card-footer">
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-disabled)', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 600 }}>
-                  #{emp.id}
-                </span>
-                {emp.isActive && (
-                  <div className="employee-card-actions">
-                    <button
-                      className="btn btn-secondary"
-                      onClick={() => setResetPasswordUser(emp)}
-                      style={{ padding: '7px 12px', fontSize: '0.78rem', gap: '5px' }}
-                      title="Reset Password"
-                    >
-                      <KeyRound size={13} />
-                      Reset
-                    </button>
-                    <button
-                      className="btn"
-                      onClick={() => setConfirmDeactivate(emp)}
-                      style={{
-                        padding: '7px 12px', fontSize: '0.78rem', gap: '5px',
-                        background: 'rgba(239,68,68,0.1)', color: 'var(--danger)',
-                        border: '1px solid rgba(239,68,68,0.25)'
-                      }}
-                      title="Deactivate"
-                    >
-                      <UserX size={13} />
-                      Remove
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
