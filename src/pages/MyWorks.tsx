@@ -50,7 +50,7 @@ export default function MyWorks() {
 
   // Pagination State
   const [taskPage, setTaskPage] = useState(1);
-  const ITEMS_PER_PAGE = 10;
+  const ITEMS_PER_PAGE = 50; // table shows ~10 rows tall; the rest scroll inside it
 
   const [projects, setProjects] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
@@ -517,15 +517,11 @@ export default function MyWorks() {
   const [exportingProject, setExportingProject] = useState(false);
 
   const handleExportSelectedProjectCSV = async () => {
-    if (!exportProjectId) {
-      toast.error('Please select a project to export');
-      return;
-    }
     const project = projects.find((p: any) => p.id === exportProjectId);
     setExportingProject(true);
     try {
       const { blob, filename } = await api.exportEmployeeCsv({
-        projectId: Number(exportProjectId),
+        projectId: exportProjectId ? Number(exportProjectId) : undefined,
         status: statusFilters.length > 0 ? statusFilters.join(',') : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
         workType: workTypeFilter !== 'all' ? workTypeFilter : undefined,
@@ -534,7 +530,7 @@ export default function MyWorks() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || csvFileName(project?.name, project?.projectNumber || 'project'); // server's Content-Disposition name wins
+      link.download = filename || csvFileName(project?.name || 'all-projects', project?.projectNumber || 'my-works'); // server's Content-Disposition name wins
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -544,6 +540,83 @@ export default function MyWorks() {
       toast.error(err.message || "You don't have access to this project");
     } finally {
       setExportingProject(false);
+    }
+  };
+
+  // ==================== PROJECT-FIRST VIEW (Dev & Testing users) ====================
+  // Non-PM users first pick a project card; only then do its works show, with
+  // quick "Add Module" / "Add Build" actions scoped to that project.
+  const projectFirst = !isPM;
+  const selectedProject = projects.find((p: any) => p.id === exportProjectId);
+  const [quickCreate, setQuickCreate] = useState<null | 'module' | 'build'>(null);
+  const [quickName, setQuickName] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [projectModules, setProjectModules] = useState<ModuleDto[]>([]);
+  const [projectBuilds, setProjectBuilds] = useState<SoftwareBuildDto[]>([]);
+
+  const loadProjectMeta = async (projectId: number) => {
+    try {
+      const [buildsRes, prodRes] = await Promise.all([api.getBuildsByProject(projectId), api.getProducts(projectId)]);
+      setProjectBuilds(buildsRes.success ? buildsRes.data : []);
+      if (prodRes.success && prodRes.data.length > 0) {
+        const modRes = await api.getModules(prodRes.data[0].id);
+        setProjectModules(modRes.success ? modRes.data : []);
+      } else {
+        setProjectModules([]);
+      }
+    } catch (_) {
+      setProjectBuilds([]);
+      setProjectModules([]);
+    }
+  };
+
+  // Project description is often empty; fall back to the project's product description (what the PM view shows)
+  const [productDescByProject, setProductDescByProject] = useState<Record<number, string>>({});
+  useEffect(() => {
+    if (!projectFirst || projects.length === 0) return;
+    Promise.all(projects.map(async (p: any) => {
+      try {
+        const r = await api.getProducts(p.id);
+        const d = r.success ? r.data.find(x => x.description)?.description : '';
+        return [p.id, d || ''] as const;
+      } catch { return [p.id, ''] as const; }
+    })).then(entries => setProductDescByProject(Object.fromEntries(entries)));
+  }, [projects]);
+
+  useEffect(() => {
+    if (exportProjectId) loadProjectMeta(Number(exportProjectId));
+    else { setProjectBuilds([]); setProjectModules([]); }
+  }, [exportProjectId]);
+
+  const handleQuickCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = quickName.trim();
+    if (!exportProjectId || !quickCreate) return;
+    if (!name) { toast.error(quickCreate === 'module' ? 'Module name is required' : 'Build number is required'); return; }
+    setQuickSaving(true);
+    try {
+      if (quickCreate === 'build') {
+        if (projectBuilds.some(b => b.buildNumber.toLowerCase() === name.toLowerCase())) {
+          toast.error('This build number already exists for the project');
+          return;
+        }
+        const res = await api.createBuild(name, Number(exportProjectId));
+        if (!res.success) { toast.error(res.message || 'Failed to create build'); return; }
+        toast.success('Build created successfully!');
+      } else {
+        const prodRes = await api.getProducts(Number(exportProjectId));
+        if (!prodRes.success || prodRes.data.length === 0) { toast.error('This project has no product to add a module to'); return; }
+        const res = await api.createModule(name, undefined, prodRes.data[0].id);
+        if (!res.success) { toast.error(res.message || 'Failed to create module'); return; }
+        toast.success('Module created successfully!');
+      }
+      setQuickCreate(null);
+      setQuickName('');
+      loadProjectMeta(Number(exportProjectId));
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to create');
+    } finally {
+      setQuickSaving(false);
     }
   };
 
@@ -602,12 +675,27 @@ export default function MyWorks() {
   }
 
   // Tasks are already filtered + paginated by server
-  const filteredTasks = tasks;
+  // Safety net: when a project is selected, never show another project's works
+  // (even if the server ignored the projectId filter).
+  const filteredTasks = exportProjectId ? tasks.filter(t => t.projectId === Number(exportProjectId)) : tasks;
+  const shownInvolved = exportProjectId ? involvedTasks.filter(t => t.projectId === Number(exportProjectId)) : involvedTasks;
+  const visibleTotalCount = exportProjectId && filteredTasks.length < tasks.length ? filteredTasks.length : tasksTotalCount;
   const paginatedTasks = filteredTasks;
   const totalTaskPages = tasksTotalPages;
 
   return (
-    <div className="page-enter">
+    <div className="page-enter mw-root">
+      <style>{`
+        .mw-root { min-width: 0; max-width: 100%; }
+        .mw-root .glass-panel { min-width: 0; max-width: 100%; }
+        .mw-root .page-header { gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+        .mw-root .page-header-actions { flex-shrink: 1; }
+        .mw-root .table-container { max-width: 100%; max-height: 690px; min-height: 240px; overflow: auto; }
+        .mw-root .custom-table { min-width: 1500px; width: max-content; }
+        .mw-root .custom-table th { position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+        .mw-root .custom-table td { white-space: nowrap; }
+        .mw-root .custom-table td { padding-top: 10px; padding-bottom: 10px; }
+      `}</style>
       <div className="page-header">
         <div>
           <h1>My Works</h1>
@@ -622,7 +710,7 @@ export default function MyWorks() {
           <button
             className="btn btn-secondary"
             onClick={handleExportSelectedProjectCSV}
-            disabled={!exportProjectId || exportingProject}
+            disabled={exportingProject}
             style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px', fontWeight: 600 }}
           >
             <Download size={18} />
@@ -647,6 +735,63 @@ export default function MyWorks() {
           </button>
         </div>
       </div>
+
+      {projectFirst && !exportProjectId && (
+        <div className="glass-panel" style={{ padding: '24px', marginBottom: '24px' }}>
+          <h3 style={{ marginBottom: '16px', fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Projects <span style={{ background: 'var(--primary-glow)', color: 'var(--primary-hover)', borderRadius: '999px', padding: '2px 10px', fontSize: '0.8rem', fontWeight: 600, marginLeft: 8 }}>{projects.length}</span>
+          </h3>
+          {projects.length === 0 ? (
+            <p style={{ color: 'var(--text-muted)' }}>No projects assigned to you yet.</p>
+          ) : (
+            <div className="table-container" style={{ maxHeight: 'none', minHeight: 0, overflowY: 'visible' }}>
+              <table className="custom-table" style={{ minWidth: 0, width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Project Code</th>
+                    <th>Project Name</th>
+                    <th>Description</th>
+                    <th>Created On</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((p: any) => (
+                    <tr key={p.id} onClick={() => setExportProjectId(p.id)} style={{ cursor: 'pointer' }}>
+                      <td><span className="badge badge-testing" style={{ fontWeight: 700 }}>{p.projectNumber}</span></td>
+                      <td style={{ fontWeight: 600 }}>{p.name}</td>
+                      <td style={{ color: 'var(--text-muted)', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.description || productDescByProject[p.id] || 'No description provided.'}</td>
+                      <td>{p.createdAt ? fmtDMY(new Date(p.createdAt)) : '—'}</td>
+                      <td><span style={{ color: 'var(--primary)', fontWeight: 600 }}>View →</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+      <>
+      {projectFirst && selectedProject && (
+        <div className="glass-panel" style={{ padding: '14px 18px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={() => setExportProjectId('')} style={{ padding: '4px 10px', fontSize: '0.78rem' }}>
+            ← Back to projects
+          </button>
+          <span style={{ fontWeight: 700 }}>{selectedProject.name}</span>
+          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--primary)' }}>{selectedProject.projectNumber}</span>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            {projectModules.length} modules · {projectBuilds.length} builds
+          </span>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => { setQuickName(''); setQuickCreate('module'); }} style={{ padding: '6px 12px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Plus size={14} /> Add Module
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => { setQuickName(''); setQuickCreate('build'); }} style={{ padding: '6px 12px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Plus size={14} /> Add Build
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Search and Filters */}
       <div className="search-filter-bar">
@@ -851,7 +996,7 @@ export default function MyWorks() {
           My Work Items
         </span>
         <span style={{ background: 'var(--primary-glow)', color: 'var(--primary-hover)', borderRadius: '999px', padding: '2px 10px', fontSize: '0.8rem', fontWeight: 600 }}>
-          {tasksTotalCount} items
+          {visibleTotalCount} items
         </span>
       </div>
 
@@ -1080,15 +1225,17 @@ export default function MyWorks() {
         </div>
       )}
 
+      </>
+
       {/* PREVIOUSLY WORKED ON / INVOLVED TASKS */}
-      {involvedTasks.length > 0 && (
+      {shownInvolved.length > 0 && (
         <div style={{ marginTop: '40px', marginBottom: '30px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
             <span style={{ fontWeight: 700, fontSize: '1rem' }}>
               Previously Worked On
             </span>
             <span style={{ background: 'var(--primary-glow)', color: 'var(--primary-hover)', borderRadius: '999px', padding: '2px 10px', fontSize: '0.8rem', fontWeight: 600 }}>
-              {involvedTasks.length} items
+              {shownInvolved.length} items
             </span>
           </div>
 
@@ -1113,7 +1260,7 @@ export default function MyWorks() {
                   </tr>
                 </thead>
                 <tbody>
-                  {involvedTasks.map((item) => {
+                  {shownInvolved.map((item) => {
                     return (
                       <tr key={`involved-${item.id}`}>
                         <td><input type="checkbox" /></td>
@@ -1185,6 +1332,35 @@ export default function MyWorks() {
         </div>
       )}
 
+
+      {/* Quick Add Module / Build Modal */}
+      {quickCreate && createPortal(
+        <div className="modal-overlay" onClick={() => setQuickCreate(null)}>
+          <div className="modal-content glass-panel" style={{ maxWidth: '400px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 style={{ margin: 0 }}>{quickCreate === 'module' ? 'Add Module' : 'Add Build'}</h3>
+              <button className="modal-close" onClick={() => setQuickCreate(null)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleQuickCreate} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="form-group">
+                <label>{quickCreate === 'module' ? 'Module name' : 'Build number'} <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <input
+                  autoFocus
+                  className="form-input"
+                  placeholder={quickCreate === 'module' ? 'e.g. Marketing Strategy' : 'e.g. Build 0.2'}
+                  value={quickName}
+                  onChange={e => setQuickName(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setQuickCreate(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={quickSaving}>{quickSaving ? 'Saving…' : 'Create'}</button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Fixed Build Modal */}
       {showFixedBuildModal && createPortal(

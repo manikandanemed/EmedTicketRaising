@@ -81,9 +81,7 @@ export default function Projects() {
   const [structureTab, setStructureTab] = useState<'modules' | 'clients'>('modules');
   const [productModules, setProductModules] = useState<ModuleDto[]>([]);
   const [selectedModuleId, setSelectedModuleId] = useState<number | 'all'>('all');
-  const [showAllMembers, setShowAllMembers] = useState(false);
   const [showHeaderDetails, setShowHeaderDetails] = useState(false);
-  const MEMBER_CHIPS_COLLAPSED = 5;
 
   const [productClients, setProductClients] = useState<ClientDto[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<number | 'all'>('all');
@@ -139,6 +137,7 @@ export default function Projects() {
   const [showEditMembersModal, setShowEditMembersModal] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
+  const [memberFilter, setMemberFilter] = useState<'all' | 'members' | 'available'>('all');
   const [savingMembers, setSavingMembers] = useState(false);
   const [managingMembersForProduct, setManagingMembersForProduct] = useState<ProductDto | null>(null);
 
@@ -348,6 +347,7 @@ export default function Projects() {
     setLoadingProjectMembers(true);
     setShowEditMembersModal(true);
     setMemberSearchQuery('');
+    setMemberFilter('all');
     try {
       const res = await api.getProjectById(targetId);
       if (res.success && res.data) {
@@ -454,8 +454,9 @@ export default function Projects() {
     try {
       const params: any = {
         productId: selectedProduct.id,
-        page: workItemPage,
-        pageSize: WORK_ITEMS_PER_PAGE,
+        // Board shows every status column, so load all items instead of one page of the table
+        page: viewMode === 'kanban' ? 1 : workItemPage,
+        pageSize: viewMode === 'kanban' ? 500 : WORK_ITEMS_PER_PAGE,
         status: workItemStatusFilters.length > 0 ? workItemStatusFilters.join(',') : undefined,
         search: workItemSearchQuery || undefined,
         assignedTo: workItemAssigneeFilter !== 'all' ? workItemAssigneeFilter : undefined,
@@ -549,6 +550,7 @@ export default function Projects() {
     selectedClientId,
     selectedClientModuleId,
     workItemPage,
+    viewMode,
     workItemStatusFilters,
     debouncedWorkItemSearchQuery,
     workItemAssigneeFilter,
@@ -1556,9 +1558,30 @@ export default function Projects() {
                       Project: {selectedProduct.projectName}
                     </span>
                   )}
-                </div>
+              <div className="pd-stats">
+                    <div className="pd-stat">
+                      <span className="pd-stat-icon" style={{ background: '#EEEDFE', color: '#5145F5' }}><Layers size={15} /></span>
+                      <span className="pd-stat-body"><span className="pd-stat-label">Modules</span><span className="pd-stat-value">{productModules.length}</span></span>
+                    </div>
+                    <div className="pd-stat">
+                      <span className="pd-stat-icon" style={{ background: '#FFF4E5', color: '#D97706' }}><Building2 size={15} /></span>
+                      <span className="pd-stat-body"><span className="pd-stat-label">Clients</span><span className="pd-stat-value">{productClients.length}</span></span>
+                    </div>
+                    <div className="pd-stat">
+                      <span className="pd-stat-icon" style={{ background: '#E6F6F1', color: '#1F7A68' }}><Users size={15} /></span>
+                      <span className="pd-stat-body"><span className="pd-stat-label">Members</span><span className="pd-stat-value">{projectMembers.length}</span></span>
+                    </div>
+                    <div className="pd-stat">
+                      <span className="pd-stat-icon" style={{ background: '#F1F5F9', color: '#64748B' }}><Calendar size={15} /></span>
+                      <span className="pd-stat-body"><span className="pd-stat-label">Created</span><span className="pd-stat-value">{fmtDMY(new Date(selectedProduct.createdAt))}</span></span>
+                    </div>
+                  </div>
+                    </div>
                 <div className="pd-title-row">
                   <h1 className="pd-title">{selectedProduct.name}</h1>
+                  <p className="pd-desc">
+                    {selectedProduct.description || 'No description provided for this product.'}
+                  </p>
                   {isPM && (
                     <div className="pd-actions">
                       <button
@@ -1572,7 +1595,7 @@ export default function Projects() {
                       >
                         Edit Product
                       </button>
-                      <button 
+                      <button
                         onClick={() => {
                           setHierarchySelectedProductIdForModule(selectedProduct.id);
                           setHierarchySelectedProductIdForClient(selectedProduct.id);
@@ -1583,40 +1606,16 @@ export default function Projects() {
                       >
                         Hierarchy Setup
                       </button>
-                      {isPM && (
-                        <button
-                          onClick={() => handleOpenMembersModal(selectedProduct)}
-                          className="pd-btn"
-                          title="Manage employee access and members for this project"
-                        >
-                          <Users size={14} />
-                          <span>Manage Members ({projectMembers.length})</span>
-                        </button>
-                      )}
+                      <button
+                        onClick={() => handleOpenMembersModal(selectedProduct)}
+                        className="pd-btn"
+                        title="Manage employee access and members for this project"
+                      >
+                        <Users size={14} />
+                        <span>Manage Members ({projectMembers.length})</span>
+                      </button>
                     </div>
                   )}
-                </div>
-                <p className="pd-desc">
-                  {selectedProduct.description || 'No description provided for this product.'}
-                </p>
-              </div>
-
-              <div className="pd-stats">
-                <div className="pd-stat">
-                  <span className="pd-stat-icon" style={{ background: '#EEEDFE', color: '#5145F5' }}><Layers size={15} /></span>
-                  <span className="pd-stat-body"><span className="pd-stat-label">Modules</span><span className="pd-stat-value">{productModules.length}</span></span>
-                </div>
-                <div className="pd-stat">
-                  <span className="pd-stat-icon" style={{ background: '#FFF4E5', color: '#D97706' }}><Building2 size={15} /></span>
-                  <span className="pd-stat-body"><span className="pd-stat-label">Clients</span><span className="pd-stat-value">{productClients.length}</span></span>
-                </div>
-                <div className="pd-stat">
-                  <span className="pd-stat-icon" style={{ background: '#E6F6F1', color: '#1F7A68' }}><Users size={15} /></span>
-                  <span className="pd-stat-body"><span className="pd-stat-label">Members</span><span className="pd-stat-value">{projectMembers.length}</span></span>
-                </div>
-                <div className="pd-stat">
-                  <span className="pd-stat-icon" style={{ background: '#F1F5F9', color: '#64748B' }}><Calendar size={15} /></span>
-                  <span className="pd-stat-body"><span className="pd-stat-label">Created</span><span className="pd-stat-value">{fmtDMY(new Date(selectedProduct.createdAt))}</span></span>
                 </div>
               </div>
             </div>
@@ -1631,110 +1630,21 @@ export default function Projects() {
               <ChevronDown size={16} style={{ transition: 'transform 0.2s', transform: showHeaderDetails ? 'rotate(180deg)' : 'none' }} />
             </button>
 
-            {showHeaderDetails && (<>
-            {/* Assigned Team Members Bar */}
-            <div style={{
-              marginTop: '10px',
-              paddingTop: '8px',
-              borderTop: '1px solid var(--border-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', flex: 1 }}>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Users size={14} style={{ color: 'var(--primary)' }} />
-                  Assigned Team ({projectMembers.length}):
-                </span>
-                {loadingProjectMembers ? (
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Loading members...</span>
-                ) : projectMembers.length === 0 ? (
-                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                    No employees assigned yet. Click "Manage Members" to add employees.
-                  </span>
-                ) : (
-                  (showAllMembers ? projectMembers : projectMembers.slice(0, MEMBER_CHIPS_COLLAPSED)).map(emp => (
-                    <span
-                      key={emp.id}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '2px 8px',
-                        borderRadius: '16px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        background: 'rgba(99, 102, 241, 0.1)',
-                        color: 'var(--primary)',
-                        border: '1px solid rgba(99, 102, 241, 0.2)'
-                      }}
-                      title={emp.email}
-                    >
-                      <span style={{
-                        width: '18px',
-                        height: '18px',
-                        borderRadius: '50%',
-                        background: 'var(--primary)',
-                        color: '#fff',
-                        fontSize: '0.65rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 800
-                      }}>
-                        {emp.name ? emp.name.charAt(0).toUpperCase() : 'U'}
-                      </span>
-                      {emp.name}
-                    </span>
-                  ))
-                )}
-                {!loadingProjectMembers && projectMembers.length > MEMBER_CHIPS_COLLAPSED && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllMembers(v => !v)}
-                    style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700, padding: '2px 4px' }}
-                  >
-                    {showAllMembers ? 'Show less' : `+${projectMembers.length - MEMBER_CHIPS_COLLAPSED} more`}
-                  </button>
-                )}
-              </div>
-              {isPM && (
+            {showHeaderDetails && (<div className="pd-details">
+            <div className="pd-structure">
+              <div className="pd-segment pd-segment-lg">
                 <button
                   type="button"
-                  onClick={() => handleOpenMembersModal(selectedProduct)}
-                  className="btn btn-secondary"
-                  style={{
-                    padding: '4px 10px',
-                    fontSize: '0.78rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px'
-                  }}
-                >
-                  <UserPlus size={13} />
-                  <span>+ Add / Change Members</span>
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', borderTop: '1px solid var(--border-soft)', paddingTop: '8px', marginTop: '8px' }}>
-              <div style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: 'var(--radius-md)', background: 'var(--bg-hover)', border: '1px solid var(--border-soft)' }}>
-                <button
-                  type="button"
-                  className={`btn ${structureTab === 'modules' ? 'btn-primary' : 'btn-secondary'}`}
+                  className={structureTab === 'modules' ? 'active' : ''}
                   onClick={() => setStructureTab('modules')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', fontSize: '0.85rem', border: 'none', transform: 'none' }}
                 >
                   <Layers size={16} />
                   <span>Structure A: Internal Modules</span>
                 </button>
                 <button
                   type="button"
-                  className={`btn ${structureTab === 'clients' ? 'btn-primary' : 'btn-secondary'}`}
+                  className={structureTab === 'clients' ? 'active' : ''}
                   onClick={() => setStructureTab('clients')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', fontSize: '0.85rem', border: 'none', transform: 'none' }}
                 >
                   <Building2 size={16} />
                   <span>Structure B: Client Work</span>
@@ -1745,14 +1655,14 @@ export default function Projects() {
           {/* ===================================================================
               STRUCTURE A / STRUCTURE B NAVIGATION BAR (same card as header)
               =================================================================== */}
-          <div style={{ marginTop: '12px' }}>
+          <div className="pd-modules">
             {/* Path Details and Secondary Pill Bar */}
             {structureTab === 'modules' ? (
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                <div className="pd-modules-head">
                   <span
                     title="Core System Hierarchy: Product → Module → Requirement/Issue → Task → Sub-task"
-                    style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    className="pd-eyebrow"
                   >
                     <Layers size={14} style={{ color: 'var(--primary)' }} />
                     Product Modules
@@ -1766,178 +1676,82 @@ export default function Projects() {
                         api.getModules(selectedProduct.id).then(r => r.success && setHierarchyModules(r.data));
                         setShowHierarchyManager(true);
                       }}
-                      style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                      className="pd-link-btn"
                     >
                       + Add Module
                     </button>
                   )}
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedModuleId('all')}
-                    className={`badge ${selectedModuleId === 'all' ? 'badge-completed' : ''}`}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '4px 12px',
-                      fontSize: '0.8rem',
-                      background: selectedModuleId === 'all' ? 'var(--primary)' : 'rgba(148, 163, 184, 0.1)',
-                      color: selectedModuleId === 'all' ? '#fff' : 'var(--text-primary)',
-                      border: '1px solid var(--border-soft)'
-                    }}
-                  >
-                    All Modules ({productModules.length})
-                  </button>
+                <select
+                  className="form-select pd-field pd-module-select"
+                  value={String(selectedModuleId)}
+                  onChange={e => setSelectedModuleId(e.target.value === 'all' ? 'all' : (productModules.find(m => String(m.id) === e.target.value)?.id ?? 'all'))}
+                >
+                  <option value="all">All Modules ({productModules.length})</option>
                   {productModules.map(m => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setSelectedModuleId(m.id)}
-                      className="badge"
-                      style={{
-                        cursor: 'pointer',
-                        padding: '4px 12px',
-                        fontSize: '0.8rem',
-                        background: selectedModuleId === m.id ? 'var(--primary)' : 'var(--bg-input)',
-                        color: selectedModuleId === m.id ? '#ffffff' : 'var(--text-primary)',
-                        border: selectedModuleId === m.id ? '1px solid var(--primary)' : '1px solid var(--border-soft)'
-                      }}
-                    >
-                      {m.name} <span style={{ opacity: 0.7, fontSize: '0.75rem', marginLeft: '4px' }}>({m.moduleNumber})</span>
-                    </button>
+                    <option key={m.id} value={String(m.id)}>{m.name} ({m.moduleNumber})</option>
                   ))}
-                  {productModules.length === 0 && (
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No modules created yet. Click "+ Add Module" to create one.</span>
-                  )}
-                </div>
+                </select>
+                {productModules.length === 0 && (
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No modules yet. Click "+ Add Module".</span>
+                )}
               </div>
             ) : (
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    Client Implementations (Hierarchy: Product → Client → Client Module → Bug/Requirement → Task → Sub-task)
-                  </span>
+              <div className="pd-client-row">
+                <select
+                  className="form-select pd-field pd-module-select"
+                  value={String(selectedClientId)}
+                  onChange={e => { setSelectedClientId(e.target.value === 'all' ? 'all' : (productClients.find(c => String(c.id) === e.target.value)?.id ?? 'all')); setSelectedClientModuleId('all'); }}
+                >
+                  <option value="all">All Clients ({productClients.length})</option>
+                  {productClients.map(c => (
+                    <option key={c.id} value={String(c.id)}>{c.name} ({c.clientNumber})</option>
+                  ))}
+                </select>
+                {isPM && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHierarchyTab('clients');
+                      setHierarchySelectedProductIdForClient(selectedProduct.id);
+                      setShowHierarchyManager(true);
+                    }}
+                    className="pd-link-btn"
+                  >
+                    + Add Client
+                  </button>
+                )}
+                {selectedClientId !== 'all' && (<>
+                  <select
+                    className="form-select pd-field pd-module-select"
+                    value={String(selectedClientModuleId)}
+                    onChange={e => setSelectedClientModuleId(e.target.value === 'all' ? 'all' : (clientModules.find(cm => String(cm.id) === e.target.value)?.id ?? 'all'))}
+                  >
+                    <option value="all">All Client Modules ({clientModules.length})</option>
+                    {clientModules.map(cm => (
+                      <option key={cm.id} value={String(cm.id)}>{cm.name} ({cm.clientModuleNumber})</option>
+                    ))}
+                  </select>
                   {isPM && (
                     <button
                       type="button"
                       onClick={() => {
-                        setHierarchyTab('clients');
-                        setHierarchySelectedProductIdForClient(selectedProduct.id);
+                        setHierarchyTab('client_modules');
+                        setHierarchySelectedProductIdForClientModule(selectedProduct.id);
+                        setHierarchySelectedClientIdForClientModule(selectedClientId);
+                        api.getClientModules(Number(selectedClientId)).then(r => r.success && setHierarchyClientModules(r.data));
                         setShowHierarchyManager(true);
                       }}
-                      style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                      className="pd-link-btn"
                     >
-                      + Add Client
+                      + Add Client Module
                     </button>
                   )}
-                </div>
-                {/* Client Pills */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
-                  <button
-                    type="button"
-                    onClick={() => { setSelectedClientId('all'); setSelectedClientModuleId('all'); }}
-                    className="badge"
-                    style={{
-                      cursor: 'pointer',
-                      padding: '4px 12px',
-                      fontSize: '0.8rem',
-                      background: selectedClientId === 'all' ? '#0ea5e9' : 'rgba(148, 163, 184, 0.1)',
-                      color: selectedClientId === 'all' ? '#fff' : 'var(--text-primary)',
-                      border: '1px solid var(--border-soft)'
-                    }}
-                  >
-                    All Clients ({productClients.length})
-                  </button>
-                  {productClients.map(c => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => { setSelectedClientId(c.id); setSelectedClientModuleId('all'); }}
-                      className="badge"
-                      style={{
-                        cursor: 'pointer',
-                        padding: '4px 12px',
-                        fontSize: '0.8rem',
-                        background: selectedClientId === c.id ? '#0ea5e9' : 'var(--bg-input)',
-                        color: selectedClientId === c.id ? '#ffffff' : 'var(--text-primary)',
-                        border: selectedClientId === c.id ? '1px solid #0ea5e9' : '1px solid var(--border-soft)'
-                      }}
-                    >
-                      {c.name} <span style={{ opacity: 0.7, fontSize: '0.75rem', marginLeft: '4px' }}>({c.clientNumber})</span>
-                    </button>
-                  ))}
-                  {productClients.length === 0 && (
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No clients linked to this product yet. Click "+ Add Client" to link one.</span>
-                  )}
-                </div>
-
-                {/* Client Modules Sub-Pills (visible when a specific client is selected) */}
-                {selectedClientId !== 'all' && (
-                  <div style={{ background: 'rgba(14, 165, 233, 0.05)', padding: '12px 16px', borderRadius: '8px', border: '1px solid rgba(14, 165, 233, 0.2)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0369a1' }}>
-                        Client Modules for {productClients.find(c => c.id === selectedClientId)?.name}:
-                      </span>
-                      {isPM && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHierarchyTab('client_modules');
-                            setHierarchySelectedProductIdForClientModule(selectedProduct.id);
-                            setHierarchySelectedClientIdForClientModule(selectedClientId);
-                            api.getClientModules(Number(selectedClientId)).then(r => r.success && setHierarchyClientModules(r.data));
-                            setShowHierarchyManager(true);
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#0284c7', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 700 }}
-                        >
-                          + Add Client Module
-                        </button>
-                      )}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedClientModuleId('all')}
-                        className="badge"
-                        style={{
-                          cursor: 'pointer',
-                          padding: '4px 10px',
-                          fontSize: '0.78rem',
-                          background: selectedClientModuleId === 'all' ? '#0284c7' : 'var(--bg-input)',
-                          color: selectedClientModuleId === 'all' ? '#ffffff' : '#0369a1',
-                          border: '1px solid rgba(14, 165, 233, 0.3)'
-                        }}
-                      >
-                        All Client Modules ({clientModules.length})
-                      </button>
-                      {clientModules.map(cm => (
-                        <button
-                          key={cm.id}
-                          type="button"
-                          onClick={() => setSelectedClientModuleId(cm.id)}
-                          className="badge"
-                          style={{
-                            cursor: 'pointer',
-                            padding: '4px 10px',
-                            fontSize: '0.78rem',
-                            background: selectedClientModuleId === cm.id ? '#0284c7' : 'var(--bg-input)',
-                            color: selectedClientModuleId === cm.id ? '#ffffff' : '#0369a1',
-                            border: selectedClientModuleId === cm.id ? '1px solid #0284c7' : '1px solid rgba(14, 165, 233, 0.3)'
-                          }}
-                        >
-                          {cm.name} <span style={{ opacity: 0.7, fontSize: '0.7rem', marginLeft: '3px' }}>({cm.clientModuleNumber})</span>
-                        </button>
-                      ))}
-                      {clientModules.length === 0 && (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>No client modules for this client. Click "+ Add Client Module" to create one.</span>
-                      )}
-                    </div>
-                  </div>
-                )}
+                </>)}
               </div>
             )}
           </div>
-          </>)}
+          </div>)}
           </div>
 
           {/* ===================================================================
@@ -2148,7 +1962,7 @@ export default function Projects() {
             </div>
           ) : viewMode === 'kanban' ? (
             /* KANBAN BOARD VIEW */
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', alignItems: 'start' }}>
+            <div className="pd-board">
               {KANBAN_COLUMNS.map(col => {
                 const colItems = workItems.filter(w => {
                   const s = (w.status || 'assigned').toLowerCase();
@@ -2170,15 +1984,10 @@ export default function Projects() {
                     key={col.id}
                     onDragOver={handleDragOver}
                     onDrop={(e) => handleDrop(e, col.id)}
-                    style={{
-                      background: col.bg,
-                      border: `1px solid ${col.border}`,
-                      borderRadius: 'var(--radius-md)',
-                      padding: '16px',
-                      minHeight: '400px'
-                    }}
+                    className="pd-col"
+                    style={{ background: col.bg, border: `1px solid ${col.border}`, borderTop: `3px solid ${col.color}` }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                    <div className="pd-col-head">
                       <span style={{ fontWeight: 800, fontSize: '0.85rem', color: col.color, letterSpacing: '0.05em' }}>
                         {col.title}
                       </span>
@@ -2187,7 +1996,8 @@ export default function Projects() {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div className="pd-col-body">
+                      {colItems.length === 0 && <div className="pd-col-empty">No items</div>}
                       {colItems.map(item => (
                         <div
                           key={item.id}
@@ -2196,7 +2006,7 @@ export default function Projects() {
                           onClick={() => navigate(`/workitems/${item.workNumber || item.id}`)}
                           className="glass-panel"
                           style={{
-                            padding: '14px',
+                            padding: '12px',
                             cursor: 'grab',
                             background: 'var(--bg-input)',
                             boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
@@ -3922,6 +3732,25 @@ export default function Projects() {
               </button>
             </div>
 
+            {/* Filter tabs */}
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+              {([
+                ['all', `All (${employees.length})`],
+                ['members', `Members (${selectedMemberIds.length})`],
+                ['available', `Not added (${Math.max(employees.length - selectedMemberIds.length, 0)})`]
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`btn ${memberFilter === key ? 'btn-primary' : 'btn-secondary'}`}
+                  style={{ padding: '4px 12px', fontSize: '0.78rem', transform: 'none' }}
+                  onClick={() => setMemberFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {/* Employee Checkbox List */}
             <div style={{
               flex: 1,
@@ -3939,15 +3768,19 @@ export default function Projects() {
                 </div>
               ) : (
                 (() => {
-                  const filtered = employees.filter(emp =>
-                    emp.name.toLowerCase().includes(memberSearchQuery.toLowerCase()) ||
-                    emp.email.toLowerCase().includes(memberSearchQuery.toLowerCase())
-                  );
+                  const filtered = employees.filter(emp => {
+                    const q = memberSearchQuery.toLowerCase();
+                    const matches = emp.name.toLowerCase().includes(q) || emp.email.toLowerCase().includes(q);
+                    const isSel = selectedMemberIds.includes(emp.id);
+                    if (memberFilter === 'members') return matches && isSel;
+                    if (memberFilter === 'available') return matches && !isSel;
+                    return matches;
+                  });
 
                   if (filtered.length === 0) {
                     return (
                       <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                        No employees found matching "{memberSearchQuery}".
+                        {memberSearchQuery ? `No employees found matching "${memberSearchQuery}".` : memberFilter === 'members' ? 'No members added yet.' : 'No employees to show.'}
                       </div>
                     );
                   }
@@ -3999,21 +3832,17 @@ export default function Projects() {
                             {emp.email}
                           </div>
                         </div>
-                        {isChecked && (
-                          <span style={{
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '10px',
-                            background: 'rgba(16, 185, 129, 0.12)',
-                            color: '#10b981',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}>
-                            <Check size={11} /> Member
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          className={`btn ${isChecked ? 'btn-secondary' : 'btn-primary'}`}
+                          style={{ padding: '4px 12px', fontSize: '0.75rem', transform: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setSelectedMemberIds(prev => isChecked ? prev.filter(id => id !== emp.id) : [...prev, emp.id]);
+                          }}
+                        >
+                          {isChecked ? <><X size={12} /> Remove</> : <><UserPlus size={12} /> Add</>}
+                        </button>
                       </label>
                     );
                   });
