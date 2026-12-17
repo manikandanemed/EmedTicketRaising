@@ -2,7 +2,7 @@ import { API_BASE_URL, ApiResponse } from '../services/api';
 
 /**
  * Base URL of the Marketing API. By default it goes through the same origin / Vite proxy as the rest of the app
- * (`/ticket-system/api/marketing`). Set VITE_MARKETING_API_URL (for example http://localhost:5298/api/marketing)
+ * (`/api/marketing`). Set VITE_MARKETING_API_URL (for example http://localhost:5298/api/marketing)
  * to point somewhere else.
  */
 const BASE: string = (import.meta.env.VITE_MARKETING_API_URL as string | undefined)?.replace(/\/$/, '') || `${API_BASE_URL}/api/marketing`;

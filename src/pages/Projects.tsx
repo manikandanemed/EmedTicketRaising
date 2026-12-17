@@ -3731,7 +3731,7 @@ export default function Projects() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <a
-                  href="/ticket-system/Product_Hierarchy_and_Workflow.png"
+                  href={`${import.meta.env.BASE_URL}Product_Hierarchy_and_Workflow.png`}
                   download="Product_Hierarchy_and_Workflow.png"
                   className="btn btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '6px 14px' }}
@@ -3739,7 +3739,7 @@ export default function Projects() {
                   <Download size={14} /> Download Image (PNG)
                 </a>
                 <a
-                  href="/ticket-system/Product_Workflow_Hierarchy_and_Status_Lifecycle.pdf"
+                  href={`${import.meta.env.BASE_URL}Product_Workflow_Hierarchy_and_Status_Lifecycle.pdf`}
                   download="Product_Workflow_Hierarchy_and_Status_Lifecycle.pdf"
                   className="btn btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', padding: '6px 14px' }}
@@ -3759,7 +3759,7 @@ export default function Projects() {
 
             <div style={{ textAlign: 'center', background: '#090d16', borderRadius: '12px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)' }}>
               <img
-                src="/ticket-system/Product_Hierarchy_and_Workflow.png"
+                src={`${import.meta.env.BASE_URL}Product_Hierarchy_and_Workflow.png`}
                 alt="Product Hierarchy and Status Progression Lifecycle"
                 style={{ width: '100%', height: 'auto', display: 'block', borderRadius: '12px' }}
               />
