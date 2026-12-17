@@ -364,3 +364,103 @@
 .pd-col-body::-webkit-scrollbar { width: 6px; }
 .pd-col-body::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 6px; }
 .pd-col-empty { text-align: center; font-size: 0.76rem; color: var(--pd-muted); padding: 14px 0; border: 1px dashed rgba(100, 116, 139, 0.35); border-radius: 10px; }
+
+/* ======================================================================
+   By module (tree) view — pd-tree-*
+   Row grid: [content] [status] [assignee] [due] [actions]. Indent lives inside the content cell,
+   so the other columns stay aligned at any depth.
+   ====================================================================== */
+.pd-tree { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pd-tree-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pd-tree-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pd-tree-chip {
+  height: 30px; padding: 0 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; font-family: inherit; cursor: pointer;
+  background: #fff; color: var(--pd-text); border: 1px solid var(--pd-border); transition: all 0.15s ease;
+}
+.pd-tree-chip:hover { border-color: var(--pd-primary); color: var(--pd-primary); }
+.pd-tree-chip:focus-visible { outline: none; box-shadow: var(--pd-ring); }
+.pd-tree-chip.active { background: var(--pd-primary); border-color: var(--pd-primary); color: #fff; }
+.pd-tree-expand { height: 30px; padding: 0 12px; font-size: 0.78rem; gap: 6px; display: inline-flex; align-items: center; }
+
+.pd-tree-body.is-loading { opacity: 0.6; pointer-events: none; transition: opacity 0.15s ease; }
+.pd-tree-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pd-tree-group { background: var(--pd-surface); border: 1px solid var(--pd-border); border-radius: 12px; box-shadow: var(--pd-shadow); overflow: hidden; min-width: 0; }
+.pd-tree-nomatch { padding: 24px; text-align: center; color: var(--pd-muted); background: var(--pd-surface); border: 1px dashed var(--pd-border); border-radius: 12px; }
+
+.pd-tree-mod {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid var(--pd-border);
+}
+.pd-tree-mod-name { font-weight: 800; color: var(--pd-text); min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tree-mod-num { font-size: 0.72rem; font-weight: 700; color: var(--pd-primary); background: var(--pd-primary-soft); border-radius: 6px; padding: 2px 7px; }
+.pd-tree-mod-meta { display: inline-flex; gap: 6px; flex-wrap: wrap; font-size: 0.8rem; color: var(--pd-muted); margin-right: auto; }
+.pd-tree-bad { color: #DC2626; font-weight: 600; }
+.pd-tree-warn { color: #D97706; font-weight: 600; }
+.pd-tree-progress { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pd-tree-bar { width: 110px; height: 6px; border-radius: 999px; background: #E2E8F0; overflow: hidden; }
+.pd-tree-bar > span { display: block; height: 100%; background: #10B981; border-radius: 999px; transition: width 0.25s ease; }
+.pd-tree-pct { font-size: 0.78rem; font-weight: 700; color: var(--pd-text); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.pd-tree-add { height: 28px; padding: 0 10px; font-size: 0.78rem; gap: 4px; display: inline-flex; align-items: center; flex-shrink: 0; }
+.pd-tree-empty { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 18px; color: var(--pd-muted); font-size: 0.85rem; }
+
+.pd-tree-twisty {
+  width: 22px; height: 22px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  background: none; border: none; border-radius: 6px; color: var(--pd-muted); cursor: pointer;
+}
+.pd-tree-twisty:hover { background: #EEF1F6; color: var(--pd-text); }
+.pd-tree-twisty:focus-visible { outline: none; box-shadow: var(--pd-ring); }
+.pd-tree-twisty.spacer { cursor: default; pointer-events: none; }
+
+.pd-tree-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 128px 120px 128px 72px; align-items: center; column-gap: 10px;
+  padding: 7px 14px; border-bottom: 1px solid #EEF1F6; min-width: 0; background: #fff;
+}
+.pd-tree-row:last-child { border-bottom: none; }
+.pd-tree-row:hover { background: #FAFBFF; }
+.pd-tree-row.dim { opacity: 0.5; }
+.pd-tree-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pd-tree-icon { display: inline-flex; flex-shrink: 0; }
+.pd-tree-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pd-tree-title {
+  display: block; max-width: 100%; text-align: left; padding: 0; background: none; border: none; cursor: pointer; font-family: inherit;
+  font-size: 0.9rem; font-weight: 600; color: var(--pd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pd-tree-title:hover { color: var(--pd-primary); text-decoration: underline; }
+.pd-tree-row.t-bug .pd-tree-title { color: #B91C1C; }
+.pd-tree-row.t-issue .pd-tree-title { color: #B45309; }
+.pd-tree-row.t-functional-requirements .pd-tree-title, .pd-tree-row.t-epic .pd-tree-title { color: #7E22CE; }
+.pd-tree-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.72rem; color: var(--pd-muted); min-width: 0; }
+.pd-tree-sub > span { white-space: nowrap; }
+.pd-tree-code { font-weight: 700; color: var(--pd-primary); }
+.pd-tree-label { background: #F1F5F9; border: 1px solid var(--pd-border); border-radius: 999px; padding: 0 7px; color: #334155; font-weight: 600; }
+.pd-tree-hint { font-style: italic; }
+.pd-tree-sub2 { display: none; }
+.pd-tree-col { min-width: 0; }
+.pd-root .pd-tree-col .pd-status-select, .pd-root .pd-tree-col .pd-assignee-select { width: 100% !important; }
+.pd-tree-due.late input { color: #DC2626 !important; border-color: #FECACA !important; font-weight: 600; }
+.pd-tree-due input { width: 100% !important; }
+.pd-tree-actions { display: flex; justify-content: flex-end; gap: 2px; }
+.pd-tree-actions .pd-icon-btn { width: 28px; height: 28px; }
+.pd-tree-issue-btn { color: #D97706; }
+.pd-tree-issue-btn:hover { background: #FFFBEB; color: #B45309; }
+
+.pd-tree-skel { display: block; border-radius: 6px; background: linear-gradient(90deg, #EEF1F6 25%, #F8FAFC 50%, #EEF1F6 75%); background-size: 200% 100%; animation: pd-tree-shimmer 1.2s infinite linear; }
+.pd-tree-skel-row { display: block; padding: 12px 14px; }
+@keyframes pd-tree-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .pd-tree-skel { animation: none; } }
+
+@media (max-width: 1100px) {
+  .pd-tree-row { grid-template-columns: minmax(0, 1fr) 120px 108px 118px 64px; }
+  .pd-tree-bar { width: 80px; }
+}
+@media (max-width: 768px) {
+  .pd-tree-row { grid-template-columns: minmax(0, 1fr) 112px 64px; }
+  .pd-tree-assignee, .pd-tree-due { display: none; }
+  .pd-tree-sub2 { display: flex; }
+  .pd-tree-mod-meta { margin-right: 0; flex: 1 1 100%; order: 5; }
+  .pd-tree-progress { margin-left: auto; }
+  .pd-tree-expand { margin-left: auto; }
+}
+@media (max-width: 480px) {
+  .pd-tree-row { column-gap: 6px; padding: 7px 10px; }
+  .pd-tree-bar { width: 56px; }
+}

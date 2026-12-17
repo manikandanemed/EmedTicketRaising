@@ -13,7 +13,10 @@ export function exportFileName(name: string, ext: string, fallback = 'export'): 
     .replace(/\s+/g, '-')
     .replace(/-{2,}/g, '-')
     .slice(0, 80) || fallback;
-  return `${base}_${exportTimestamp()}.${ext.replace(/^\./, '')}`;
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${p(d.getDate())}-${p(d.getMonth() + 1)}-${p(d.getFullYear() % 100)}_${p(d.getHours())}-${p(d.getMinutes())}`;
+  return `${base}_${stamp}.${ext.replace(/^\./, '')}`;
 }
 
 export const csvFileName = (name: string, fallback = 'export') => exportFileName(name, 'csv', fallback);

@@ -60,8 +60,18 @@ export interface ModuleDto {
   description?: string;
   productId: number;
   productName: string;
+  /** Parent module id when this is a sub-module; null/undefined for top-level modules. */
+  parentModuleId?: number | null;
+  parentModuleName?: string | null;
   createdAt: string;
 }
+
+/** Display name with parent prefix, e.g. "Billing › Invoices". */
+export const moduleDisplayName = (m: ModuleDto, all: ModuleDto[]): string => {
+  const parent = m.parentModuleId ? all.find((x) => x.id === m.parentModuleId) : undefined;
+  const parentName = parent?.name ?? m.parentModuleName;
+  return parentName ? `${parentName} › ${m.name}` : m.name;
+};
 
 export interface SoftwareBuildDto {
   id: number;
@@ -881,16 +891,16 @@ export const api = {
   getModules: (productId: number) =>
     request<ModuleDto[]>(`/api/project/products/${productId}/modules`),
 
-  createModule: (name: string, description: string | undefined, productId: number) =>
+  createModule: (name: string, description: string | undefined, productId: number, parentModuleId?: number | null) =>
     request<ModuleDto>('/api/project/modules', {
       method: 'POST',
-      body: JSON.stringify({ name, description, productId }),
+      body: JSON.stringify({ name, description, productId, parentModuleId: parentModuleId ?? null }),
     }),
 
-  updateModule: (moduleId: number, name: string, description: string | undefined, productId: number) =>
+  updateModule: (moduleId: number, name: string, description: string | undefined, productId: number, parentModuleId?: number | null) =>
     request<ModuleDto>(`/api/project/modules/${moduleId}`, {
       method: 'PUT',
-      body: JSON.stringify({ name, description, productId }),
+      body: JSON.stringify({ name, description, productId, parentModuleId: parentModuleId ?? null }),
     }),
 
   getClientModules: (clientId: number) =>

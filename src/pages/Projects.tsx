@@ -17,8 +17,7 @@ import {
   API_BASE_URL,
   TEAM_MARKETING_VALUE,
   TEAM_MARKETING_NAME,
-  isMarketingTeam,
-  assigneeSelectValue
+  isMarketingTeam
 } from '../services/api';
 import { normalizeWorkItemStatus } from '../services/workItemStatus';
 import { useAuth } from '../App';
@@ -26,6 +25,8 @@ import { toast } from '../services/toast';
 import { useDebounce } from '../hooks/useDebounce';
 import { fmtDMY } from '../utils/date';
 import DateInput from '../components/DateInput';
+import WorkItemTree, { WorkItemTreeSkeleton, TreeAddPreset } from '../components/WorkItemTree';
+import { StatusSelect, AssigneeSelect } from '../components/WorkItemInlineControls';
 import './projectDetails.css';
 import { 
   Briefcase, 
@@ -57,7 +58,8 @@ import {
   Users,
   UserPlus,
   Check,
-  ChevronDown
+  ChevronDown,
+  ListTree
 } from 'lucide-react';
 
 export default function Projects() {
@@ -98,7 +100,19 @@ export default function Projects() {
   const [workItemStatusDropdownOpen, setWorkItemStatusDropdownOpen] = useState(false);
   const [workItemAssigneeFilter, setWorkItemAssigneeFilter] = useState('all');
   const [workItemDateFilter, setWorkItemDateFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'kanban'>('grid');
+  const VIEW_MODE_KEY = 'workItemViewMode';
+  const [viewMode, setViewMode] = useState<'grid' | 'kanban' | 'tree'>(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      return saved === 'kanban' || saved === 'tree' ? saved : 'grid';
+    } catch { return 'grid'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(VIEW_MODE_KEY, viewMode); } catch (_) {}
+  }, [viewMode]);
+  // True once the tree has all items (not just the grid's single page), so it can render without a skeleton
+  const [treeDataReady, setTreeDataReady] = useState(false);
+  const workItemsRequestRef = React.useRef(0);
   const [workItemPage, setWorkItemPage] = useState(1);
   const WORK_ITEMS_PER_PAGE = 10;
 
@@ -163,8 +177,24 @@ export default function Projects() {
   // Hierarchy: Modules
   const [hierarchySelectedProductIdForModule, setHierarchySelectedProductIdForModule] = useState<number | ''>('');
   const [hierarchyModules, setHierarchyModules] = useState<ModuleDto[]>([]);
+
+  // Always load the selected product's modules when the Modules tab is shown,
+  // so "Existing Modules" never displays stale/empty data for a preselected product.
+  useEffect(() => {
+    if (!showHierarchyManager || hierarchyTab !== 'modules') return;
+    if (!hierarchySelectedProductIdForModule) {
+      setHierarchyModules([]);
+      return;
+    }
+    let cancelled = false;
+    api.getModules(Number(hierarchySelectedProductIdForModule)).then(r => {
+      if (!cancelled && r.success) setHierarchyModules(r.data);
+    });
+    return () => { cancelled = true; };
+  }, [showHierarchyManager, hierarchyTab, hierarchySelectedProductIdForModule]);
   const [newModuleName, setNewModuleName] = useState('');
   const [newModuleDesc, setNewModuleDesc] = useState('');
+  const [newModuleParentId, setNewModuleParentId] = useState<number | ''>('');
   const [creatingModule, setCreatingModule] = useState(false);
   const [editingModuleId, setEditingModuleId] = useState<number | null>(null);
   const [editModuleName, setEditModuleName] = useState('');
@@ -424,7 +454,7 @@ export default function Projects() {
         ? employees.find(e => e.name === workItemAssigneeFilter)?.id
         : undefined;
 
-      const { blob, filename } = await api.exportAdminCsv({
+      const { blob } = await api.exportAdminCsv({
         projectId: selectedProduct.projectId,
         employeeId: assigneeEmployeeId,
         status: workItemStatusFilters.length > 0 ? workItemStatusFilters.join(',') : undefined,
@@ -436,7 +466,7 @@ export default function Projects() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || csvFileName(selectedProduct.name, selectedProduct.productNumber); // server's Content-Disposition name wins
+      link.download = csvFileName(selectedProduct.name, selectedProduct.productNumber); // projectName_dd-mm-yy_hh-mm
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
@@ -450,13 +480,16 @@ export default function Projects() {
   // Fetch work items under the selected product + structure path
   const fetchWorkItems = async () => {
     if (!selectedProduct) return;
+    // Board and tree show every item, so load all of them instead of one page of the table
+    const loadAll = viewMode === 'kanban' || viewMode === 'tree';
+    const requestId = ++workItemsRequestRef.current;
     setWorkItemsLoading(true);
+    if (!loadAll) setTreeDataReady(false);
     try {
       const params: any = {
         productId: selectedProduct.id,
-        // Board shows every status column, so load all items instead of one page of the table
-        page: viewMode === 'kanban' ? 1 : workItemPage,
-        pageSize: viewMode === 'kanban' ? 500 : WORK_ITEMS_PER_PAGE,
+        page: loadAll ? 1 : workItemPage,
+        pageSize: loadAll ? 500 : WORK_ITEMS_PER_PAGE,
         status: workItemStatusFilters.length > 0 ? workItemStatusFilters.join(',') : undefined,
         search: workItemSearchQuery || undefined,
         assignedTo: workItemAssigneeFilter !== 'all' ? workItemAssigneeFilter : undefined,
@@ -474,15 +507,29 @@ export default function Projects() {
       }
 
       const res = await api.getWorkItemsByParentPaged(params);
+      if (requestId !== workItemsRequestRef.current) return; // a newer request superseded this one
       if (res.success) {
-        setWorkItems(res.data.items);
+        let all = res.data.items;
+        // Tree must never be cut off: pull the remaining pages when there are more than 500 items
+        if (viewMode === 'tree' && res.data.totalPages > 1) {
+          const rest = await Promise.all(
+            Array.from({ length: res.data.totalPages - 1 }, (_, i) => api.getWorkItemsByParentPaged({ ...params, page: i + 2 }))
+          );
+          if (requestId !== workItemsRequestRef.current) return;
+          const seen = new Set(all.map(w => w.id));
+          rest.forEach(r => {
+            if (r.success) r.data.items.forEach(w => { if (!seen.has(w.id)) { seen.add(w.id); all = [...all, w]; } });
+          });
+        }
+        setWorkItems(all);
         setWorkItemsTotalCount(res.data.totalCount);
         setWorkItemsTotalPages(res.data.totalPages);
+        setTreeDataReady(viewMode === 'tree');
       }
     } catch (err: any) {
       console.error('Failed to fetch work items:', err);
     } finally {
-      setWorkItemsLoading(false);
+      if (requestId === workItemsRequestRef.current) setWorkItemsLoading(false);
     }
   };
 
@@ -841,11 +888,12 @@ export default function Projects() {
     }
     setCreatingModule(true);
     try {
-      const res = await api.createModule(newModuleName.trim(), newModuleDesc || undefined, Number(hierarchySelectedProductIdForModule));
+      const res = await api.createModule(newModuleName.trim(), newModuleDesc || undefined, Number(hierarchySelectedProductIdForModule), newModuleParentId === '' ? null : newModuleParentId);
       if (res.success) {
-        toast.success('Module created successfully!');
+        toast.success(newModuleParentId === '' ? 'Module created successfully!' : 'Sub-module created successfully!');
         setNewModuleName('');
         setNewModuleDesc('');
+        setNewModuleParentId('');
         const modRes = await api.getModules(Number(hierarchySelectedProductIdForModule));
         if (modRes.success) setHierarchyModules(modRes.data);
         if (selectedProduct?.id === Number(hierarchySelectedProductIdForModule)) {
@@ -1111,7 +1159,7 @@ export default function Projects() {
   // --------------------------------------------------------------------------
   // Work Item Creation Handler (Supports Structure A and Structure B)
   // --------------------------------------------------------------------------
-  const handleOpenCreateModal = async (initialPath: 'internal' | 'client' = 'internal') => {
+  const handleOpenCreateModal = async (initialPath: 'internal' | 'client' = 'internal', preset?: TreeAddPreset) => {
     setCreatePath(initialPath);
     setWorkTitleError('');
     setProductSelectError('');
@@ -1173,6 +1221,23 @@ export default function Projects() {
           }
         }
         if (buildsRes.success) setBuildsForCreation(buildsRes.data);
+
+        // Preselections coming from the By-module tree (module / client module, parent item, work type)
+        if (preset) {
+          if (preset.workType) setFunctionalWorkType(preset.workType);
+          if (initialPath === 'internal' && preset.moduleId !== undefined) {
+            setSelectedModuleIdForCreation(preset.moduleId ?? '');
+          }
+          if (initialPath === 'client' && preset.clientId) {
+            setSelectedClientIdForCreation(preset.clientId);
+            const cmRes = await api.getClientModules(preset.clientId);
+            if (cmRes.success) {
+              setClientModulesForCreation(cmRes.data);
+              setSelectedClientModuleIdForCreation(preset.clientModuleId ?? (cmRes.data[0]?.id ?? ''));
+            }
+          }
+          if (preset.parentId) setFunctionalParentId(preset.parentId);
+        }
       } catch (_) {}
     }
 
@@ -1242,7 +1307,7 @@ export default function Projects() {
         }
         const res = await api.getWorkItemsByParent(params);
         if (res.success) {
-          setParentWorkItemsForCreation(res.data.filter(w => w.workType !== 'Sub-task'));
+          setParentWorkItemsForCreation(res.data.filter(w => w.workType !== 'Sub-task' && w.workType !== 'Task'));
         }
       } catch (_) {}
     };
@@ -1837,6 +1902,15 @@ export default function Projects() {
               <div className="pd-segment" role="group" aria-label="View mode">
                 <button
                   type="button"
+                  className={viewMode === 'tree' ? 'active' : ''}
+                  aria-pressed={viewMode === 'tree'}
+                  onClick={() => setViewMode('tree')}
+                >
+                  <ListTree size={14} style={{ flexShrink: 0 }} />
+                  <span>By module</span>
+                </button>
+                <button
+                  type="button"
                   className={viewMode === 'grid' ? 'active' : ''}
                   aria-pressed={viewMode === 'grid'}
                   onClick={() => setViewMode('grid')}
@@ -1946,7 +2020,9 @@ export default function Projects() {
           {/* ===================================================================
               WORK ITEMS VIEW (GRID OR KANBAN)
               =================================================================== */}
-          {workItemsLoading ? (
+          {viewMode === 'tree' && workItemsLoading && !treeDataReady ? (
+            <WorkItemTreeSkeleton />
+          ) : viewMode !== 'tree' && workItemsLoading ? (
             <p style={{ color: 'var(--text-muted)' }}>Loading work items...</p>
           ) : workItems.length === 0 ? (
             <div className="glass-panel" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -1960,6 +2036,27 @@ export default function Projects() {
                 + Create Work Item
               </button>
             </div>
+          ) : viewMode === 'tree' ? (
+            /* BY MODULE TREE VIEW */
+            <WorkItemTree
+              items={workItems}
+              modules={selectedModuleId !== 'all' ? productModules.filter(m => m.id === selectedModuleId) : productModules}
+              clientModules={selectedClientModuleId !== 'all' ? clientModules.filter(m => m.id === selectedClientModuleId) : clientModules}
+              groupBy={structureTab === 'clients' ? 'client' : 'module'}
+              hideEmptyGroups={
+                workItemStatusFilters.length > 0 || !!workItemSearchQuery || workItemAssigneeFilter !== 'all' || !!workItemDateFilter
+              }
+              loading={workItemsLoading}
+              employees={employees}
+              currentUserId={user?.userId}
+              currentUserName={user?.name}
+              onStatusChange={handleInlineStatusChange}
+              onAssigneeChange={handleInlineAssigneeChange}
+              onDueDateChange={handleInlineDueDateChange}
+              onOpenItem={(item) => navigate(`/workitems/${item.workNumber || item.id}`)}
+              onAdd={(preset) => handleOpenCreateModal(structureTab === 'modules' ? 'internal' : 'client', preset)}
+              renderTypeIcon={renderWorkTypeIcon}
+            />
           ) : viewMode === 'kanban' ? (
             /* KANBAN BOARD VIEW */
             <div className="pd-board">
@@ -2104,25 +2201,7 @@ export default function Projects() {
                           </span>
                         </td>
                         <td data-label="Status">
-                          <select
-                            className="form-select pd-status-select"
-                            data-status={normalizeWorkItemStatus(item.status)}
-                            aria-label={`Status for ${item.workNumber}`}
-                            value={normalizeWorkItemStatus(item.status)}
-                            onChange={(e) => handleInlineStatusChange(item.id, e.target.value)}
-                          >
-                            <option value="assigned">Assigned</option>
-                            <option value="in_progress">In-progress</option>
-                            <option value="completed">Completed</option>
-                            <option value="testing_in_progress">Testing-in-progress</option>
-                            <option value="bugs">Bugs</option>
-                            <option value="open">Open</option>
-                            <option value="fixed">Fixed</option>
-                            <option value="reopen">Re-open</option>
-                            <option value="testing_completed">Testing completed</option>
-                            <option value="released">Released</option>
-                            <option value="future_release">Moved to future release</option>
-                          </select>
+                          <StatusSelect item={item} onChange={handleInlineStatusChange} />
                         </td>
                         <td data-label="Priority">
                           <span className={`pd-prio pd-prio-${(item.priority || 'medium').toLowerCase()}`}>
@@ -2147,18 +2226,7 @@ export default function Projects() {
                           </div>
                         </td>
                         <td data-label="Assignee">
-                          <select
-                            className="form-select pd-assignee-select"
-                            aria-label={`Assignee for ${item.workNumber}`}
-                            value={assigneeSelectValue(item)}
-                            onChange={(e) => handleInlineAssigneeChange(item.id, e.target.value === '' ? '' : e.target.value === TEAM_MARKETING_VALUE ? TEAM_MARKETING_VALUE : Number(e.target.value))}
-                          >
-                            <option value={TEAM_MARKETING_VALUE}>{TEAM_MARKETING_NAME}</option>
-                            <option value="">-- Unassigned --</option>
-                            {employees.map(emp => (
-                              <option key={emp.id} value={emp.id}>{emp.name}</option>
-                            ))}
-                          </select>
+                          <AssigneeSelect item={item} employees={employees} onChange={handleInlineAssigneeChange} />
                         </td>
                         <td data-label="Created" className="pd-date">
                           {fmtDMY(new Date(item.createdAt))}
@@ -2540,7 +2608,7 @@ export default function Projects() {
               {/* Work Type & Status */}
               <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div className="form-group">
-                  <label htmlFor="funcWorkType">Work Type <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <label htmlFor="funcWorkType">Work Category <span style={{ color: 'var(--danger)' }}>*</span></label>
                   <select
                     id="funcWorkType"
                     className="form-select"
@@ -2608,7 +2676,7 @@ export default function Projects() {
               {/* Parent Selector */}
               {functionalWorkType !== 'Epic' && parentWorkItemsForCreation.length > 0 && (
                 <div className="form-group">
-                  <label htmlFor="parentSelect">Parent Work Item (Epic / Feature)</label>
+                  <label htmlFor="parentSelect">Parent Work Item</label>
                   <select
                     id="parentSelect"
                     className="form-select"
@@ -2905,6 +2973,20 @@ export default function Projects() {
                     <form onSubmit={handleCreateModuleInHierarchy} style={{ background: 'var(--bg-input)', padding: '20px', borderRadius: '8px', border: '1px solid var(--border-soft)', marginBottom: '24px' }}>
                       <h4 style={{ marginBottom: '14px', fontWeight: 700 }}>Add Module</h4>
                       <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                        <div className="form-group" style={{ marginBottom: 0, gridColumn: '1 / -1' }}>
+                          <label htmlFor="hModParent">Parent Module (optional — select to create a sub-module)</label>
+                          <select
+                            id="hModParent"
+                            className="form-select"
+                            value={newModuleParentId}
+                            onChange={(e) => setNewModuleParentId(e.target.value === '' ? '' : Number(e.target.value))}
+                          >
+                            <option value="">-- None (top-level module) --</option>
+                            {hierarchyModules.filter(m => !m.parentModuleId).map(m => (
+                              <option key={m.id} value={m.id}>{m.name} ({m.moduleNumber})</option>
+                            ))}
+                          </select>
+                        </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
                           <label htmlFor="hModName">Module Name <span style={{ color: 'var(--danger)' }}>*</span></label>
                           <input
@@ -2929,7 +3011,7 @@ export default function Projects() {
                         </div>
                       </div>
                       <button type="submit" className="btn btn-primary" disabled={creatingModule}>
-                        {creatingModule ? 'Adding...' : 'Add Module'}
+                        {creatingModule ? 'Adding...' : newModuleParentId === '' ? 'Add Module' : 'Add Sub-module'}
                       </button>
                     </form>
 
@@ -2945,10 +3027,29 @@ export default function Projects() {
                           </tr>
                         </thead>
                         <tbody>
-                          {hierarchyModules.map(m => (
+                          {hierarchyModules.length === 0 && (
+                            <tr>
+                              <td colSpan={4} style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)' }}>
+                                No modules yet for this product. Add one above.
+                              </td>
+                            </tr>
+                          )}
+                          {[...hierarchyModules]
+                            .sort((a, b) => {
+                              const ka = (a.parentModuleId ?? a.id), kb = (b.parentModuleId ?? b.id);
+                              return ka !== kb ? ka - kb : (a.parentModuleId ? 1 : 0) - (b.parentModuleId ? 1 : 0) || a.id - b.id;
+                            })
+                            .map(m => (
                             <tr key={m.id}>
                               <td style={{ fontWeight: 700, color: 'var(--primary)' }}>{m.moduleNumber}</td>
-                              <td style={{ fontWeight: 600 }}>{m.name}</td>
+                              <td style={{ fontWeight: 600, paddingLeft: m.parentModuleId ? '32px' : undefined }}>
+                                {m.parentModuleId ? '↳ ' : ''}{m.name}
+                                {m.parentModuleId ? (
+                                  <span style={{ marginLeft: '8px', fontSize: '0.7rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--bg-input)', border: '1px solid var(--border-soft)', color: 'var(--text-muted)' }}>
+                                    Sub-module of {hierarchyModules.find(p => p.id === m.parentModuleId)?.name ?? '—'}
+                                  </span>
+                                ) : null}
+                              </td>
                               <td>{m.description || '-'}</td>
                               <td style={{ textAlign: 'center' }}>
                                 <button

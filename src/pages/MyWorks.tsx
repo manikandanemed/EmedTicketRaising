@@ -520,7 +520,7 @@ export default function MyWorks() {
     const project = projects.find((p: any) => p.id === exportProjectId);
     setExportingProject(true);
     try {
-      const { blob, filename } = await api.exportEmployeeCsv({
+      const { blob } = await api.exportEmployeeCsv({
         projectId: exportProjectId ? Number(exportProjectId) : undefined,
         status: statusFilters.length > 0 ? statusFilters.join(',') : undefined,
         priority: priorityFilter !== 'all' ? priorityFilter : undefined,
@@ -530,7 +530,7 @@ export default function MyWorks() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename || csvFileName(project?.name || 'all-projects', project?.projectNumber || 'my-works'); // server's Content-Disposition name wins
+      link.download = csvFileName(project?.name || 'all-projects', project?.projectNumber || 'my-works');
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
